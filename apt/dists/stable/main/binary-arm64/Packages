@@ -1599,6 +1599,38 @@ Description: MindX - AI-native multi-agent conversation platform with OPC capabi
  A powerful CLI tool for managing AI agents, providers, and conversations.
 
 Package: mindx
+Version: 2.6.53
+Architecture: arm64
+Maintainer: DotNetAge <ray@dotnetage.com>
+Installed-Size: 41216
+Filename: pool/stable/m/mindx/mindx_2.6.53_arm64.deb
+Size: 18353208
+MD5sum: 3612d9149b8a61a3d105dcac1c0c41e3
+SHA1: cb1c284bdfd3e202bd43df6bc109128d5fa3fcae
+SHA256: 814ac316a109d5a6343b9c923c393541922782c5b7883409eb98fe451253202c
+Section: utils
+Priority: optional
+Homepage: https://github.com/DotNetAge/mindx
+Description: MindX - AI-native multi-agent conversation platform with OPC capabilities.
+ A powerful CLI tool for managing AI agents, providers, and conversations.
+
+Package: mindx
+Version: 2.6.53
+Architecture: amd64
+Maintainer: DotNetAge <ray@dotnetage.com>
+Installed-Size: 41216
+Filename: pool/stable/m/mindx/mindx_2.6.53_amd64.deb
+Size: 18353210
+MD5sum: 4b93da72165bc6bd9211fd2d80ef1f80
+SHA1: f89b0125a1fb998398fb43f5c3c8ec9d8a64a955
+SHA256: ba0af0fcce357b3f9487c7b8ece19d2a540da34ae313388de81b184287b8d7fd
+Section: utils
+Priority: optional
+Homepage: https://github.com/DotNetAge/mindx
+Description: MindX - AI-native multi-agent conversation platform with OPC capabilities.
+ A powerful CLI tool for managing AI agents, providers, and conversations.
+
+Package: mindx
 Version: 2.6.6
 Architecture: arm64
 Maintainer: DotNetAge <ray@dotnetage.com>
