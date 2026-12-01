@@ -13,6 +13,7 @@ import (
 
 	"github.com/DotNetAge/mindx/internal/channel"
 	"github.com/DotNetAge/mindx/internal/core"
+	"github.com/DotNetAge/mindx/internal/core/bundle"
 )
 
 // ---------------------------------------------------------------------------
@@ -57,7 +58,9 @@ func (d *Daemon) notifyRelayReconnect() {
 func (d *Daemon) initRelayManager(ctx context.Context) {
 	hubURL := d.app.Config().RelayHubURL
 	if hubURL == "" {
-		hubURL = deriveRelayHubURL(d.app.Config().MarketActiveBase, d.app.Config().MarketAPIBase)
+		// base 口径与市场客户端同源：换源 active base 优先，空跟随引导基址，
+		// 再空回落官方默认源；否则默认官方源下上行注册会被整体禁用。
+		hubURL = deriveRelayHubURL(d.app.Config().MarketActiveBase, d.app.Config().MarketAPIBase, bundle.DefaultMarketBase)
 	}
 	if hubURL == "" {
 		d.logger.Warn("relay: 未取得 Hub 地址，账号中继上行注册未启用")

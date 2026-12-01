@@ -69,3 +69,18 @@
 - 作用域归属：`hub_dial` / `hub_hangup` 不是握手前置引导，不进免握手白名单；归入
   `managerMethods`（过接入闸 + 仅本机直通，远程 ask 禁调）。openMethods 只留
   handshake / version / bootstrap / verify 四条连接前置方法。
+
+## 设备列表全离线的根因（base 回落缺失）
+
+- 识别信号：账号设备分组里在线设备也标离线、无连接按钮；daemon 日志出现
+  `relay: 未取得 Hub 地址，账号中继上行注册未启用`。
+- 根因：`initRelayManager` 推导 Hub WebSocket 地址只取 config 的 `MarketActiveBase` /
+  `MarketAPIBase`，默认官方源下二者为空；官方默认源回落 `DefaultMarketBase` 只做在
+  市场客户端内部，没反映到上行通道，推导返回空 → 上行连接整体禁用 → 注册表无记录 →
+  `IsOnline` 全 false。
+- 修复：推导入参末尾追加 `bundle.DefaultMarketBase` 作为最后回落，与市场客户端同源口径。
+- 在线判定口径：服务端 `GET /devices` 的 online = `hub.IsOnline(userID, deviceName)`，
+  注册表键 userID + device；daemon 上行 auth.device 与 bind 上报 DeviceName 同源
+  （`MarketDeviceMeta` = os.Hostname），两侧改名会导致对不上。
+- 前端配套：设备列表拉取式、无在线变更广播，需周期轮询（10s）刷新；离线设备保留
+  「尝试连接」入口，由拨号回执 `peer_offline` 回人话错误，而非无按钮。

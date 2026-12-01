@@ -31,6 +31,7 @@
 ## 桌面端账号 Hub 直连（2026-12-01，经验见 .agents/notes/glm-experience-account-hub-desktop-direct-connect.md）
 
 - [ ] 真实 Hub 环境联调两台桌面端互控：拨号（phone 角色 + target=device_name）→ target_online 建会话 → 二进制帧桥接本机网关 → 断开切回；验证离线态回执与人话错误
+- [ ] 待真机验证：① 默认官方源下 Hub 地址回落 DefaultMarketBase 已补（此前 config 的 active/api base 为空且未回落，上行注册整体被禁用，列表全离线），重启新二进制后确认本机在注册表上线、在线状态正确显示；② 设备列表 10s 轮询刷新、离线设备保留「尝试连接」入口（后端回"这台设备当前离线"人话提示），待联调确认交互
 - [ ] 审计遗留待决策：① `market.account.hub_info` RPC 已注册但前端未消费（拨号由 hub_dial 直传 target），确认非预留后删 handler 与注册表项；② DEPLOY.md 「SSH 隧道 → 添加连接」入口在移除手动地址 modal 后已无 UI 可达（全前端已无 setRemoteUrl/switchMode('remote') 调用点），需补该通路的设备接入方式说明；`market/prefs/ConnectPaneRow.vue` 顶部注释仍写「局域网直连与手动添加」，口径同步更新
 - [ ] mDNS 已加 `enable_mdns` 配置开关、默认关闭；`device.scan` RPC 与 discovery 包仍保留（iOS 同网段兜底 + 非默认端口发现依赖）。后续若确认 iOS 也全量走中继，再评估删除 discovery 包与 device.scan
 
