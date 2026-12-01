@@ -368,6 +368,8 @@ type MarketDevice struct {
 	Platform   string `json:"platform"`
 	BoundAt    string `json:"bound_at"`
 	LastSeenAt string `json:"last_seen_at"`
+	// Online 是否当前经 Hub 在线（旧服务端不返回时缺省 false）。
+	Online bool `json:"online"`
 }
 
 // TrustTicket 同账号互信凭据（服务端 POST /devices/trust/start 下发）：

@@ -109,7 +109,7 @@ func (d *Daemon) handleMarketDeviceLogin(_ context.Context, params json.RawMessa
 	d.logger.Info("设备授权登录已发起", "provider", p.Provider, "url", authURL)
 
 	go d.pollMarketDeviceLogin(myGen, start.DeviceCode, time.Duration(start.ExpiresIn)*time.Second)
-	return map[string]any{"status": "pending", "expires_in": start.ExpiresIn}, nil
+	return map[string]any{"status": "pending", "expires_in": start.ExpiresIn, "auth_url": authURL}, nil
 }
 
 // pollMarketDeviceLogin 后台轮询：pending 继续直至 authorized/超时；
@@ -167,8 +167,11 @@ func (d *Daemon) pollMarketDeviceLogin(myGen uint64, deviceCode string, expiresI
 
 // handleMarketDeviceStatus 查询设备登录编排状态（前端 1.5s 轮询渲染进度）。
 func (d *Daemon) handleMarketDeviceStatus(_ context.Context, _ json.RawMessage) (any, error) {
-	phase, errMsg, _, _, user := d.marketDevice.snapshot()
+	phase, errMsg, authURL, _, user := d.marketDevice.snapshot()
 	resp := map[string]any{"status": phase, "user": user}
+	if authURL != "" {
+		resp["auth_url"] = authURL
+	}
 	if errMsg != "" {
 		resp["error"] = errMsg
 	}

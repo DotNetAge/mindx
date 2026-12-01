@@ -70,6 +70,11 @@ type MindxConfig struct {
 	// 为空时由 market base 推导；未登录不上行注册。
 	RelayHubURL string `json:"relay_hub_url,omitempty"`
 
+	// EnableMDNS 控制是否在局域网注册 mDNS 服务广播（_mindx._tcp），供同网段
+	// 设备零配置发现本机 daemon。默认关闭：跨网段/异地连接走云端 Hub 中继，
+	// 不依赖组播；仅当需要同网段直连发现（含非默认端口）时显式开启。
+	EnableMDNS bool `json:"enable_mdns,omitempty"`
+
 	// MarketAPIBase 是源目录引导基址：可用源清单恒从此处拉取（/api/v1/sources），
 	// 换源不改变此字段；空 = 官方 DefaultMarketBase。由部署/配置文件给定，不作为
 	// 用户手填项。

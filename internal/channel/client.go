@@ -21,6 +21,7 @@ const (
 	msgPeerOffline = "peer_offline" // 对端已断开
 	msgRevoked     = "revoked"      // 通道已被吊销
 	msgReady       = "ready"        // 鉴权通过，可承载业务帧
+	msgTargetOnline = "target_online" // 账号 Hub 目标设备在线
 	msgError       = "error"        // 错误
 )
 
@@ -61,6 +62,8 @@ type clientMsg struct {
 	Token  string `json:"token,omitempty"`
 	Role   string `json:"role,omitempty"`
 	Device string `json:"device,omitempty"`
+	// Target 主动呼入（phone 角色）的目标设备寻址键。
+	Target string `json:"target,omitempty"`
 }
 
 // serverMsg 服务端控制消息（JSON 文本帧），字段按消息类型选用

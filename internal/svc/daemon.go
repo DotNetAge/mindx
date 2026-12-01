@@ -551,8 +551,13 @@ func (d *Daemon) stopCloseable(name string, closer func() error) {
 }
 
 // startMDNS 注册局域网 mDNS 服务广播（_mindx._tcp）。
+// 由配置 enable_mdns 显式开启；默认关闭（跨网段连接走云端 Hub 中继，不依赖组播）。
 // 广播失败仅告警不阻断 daemon 启动；监听端口为 0（测试场景）时跳过。
 func (d *Daemon) startMDNS() {
+	if !d.app.Config().EnableMDNS {
+		d.logger.Info("mDNS 局域网广播未启用（enable_mdns=false），同网段发现走中继或手动地址")
+		return
+	}
 	_, portStr, err := net.SplitHostPort(d.addr)
 	if err != nil {
 		d.logger.Warn("mDNS 广播跳过：无法解析监听地址", "addr", d.addr)

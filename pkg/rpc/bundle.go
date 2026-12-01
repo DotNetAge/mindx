@@ -292,8 +292,9 @@ func (c *Client) MarketRatingGet(kind, name string) (json.RawMessage, error) {
 }
 
 // MarketDeviceLogin 发起设备授权登录（daemon 打开确认页 + 后台轮询，受理即返回）。
-func (c *Client) MarketDeviceLogin() (json.RawMessage, error) {
-	return c.CallWithTimeout("market.device.login", map[string]any{})
+// provider 为空走官网确认页；授权链接与有效期由响应带回，收口由 daemon 后台完成。
+func (c *Client) MarketDeviceLogin(provider string) (json.RawMessage, error) {
+	return c.CallWithTimeout("market.device.login", map[string]any{"provider": provider})
 }
 
 // MarketDeviceStatus 查询设备登录编排状态（idle/pending/done/error）。

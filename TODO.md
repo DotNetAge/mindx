@@ -27,3 +27,14 @@
 - [ ] 团队升级粒度：当前是整队一个决定——任一成员被改过，整队走「保留 / 覆盖」。逐成员跳过（未改的成员照升、改过的单个跳过）需要在 `bundle.Install` 增加 per-member skip 语义，属安装器能力扩展；在「不做三方合并」的前提下，整队覆盖是保守正确的一侧（不会留下半新半旧的团队），要细粒度再单独立项
 - [ ] 存量纳管的判据边界：`bundle.adopt` 只在「定义文件能对上某一版」时写版本号，对不上就不写（认不出来）；社区无同名包的本地自建包按 `1.0.0` 起版。已知取舍：①技能包内副本不参与比对（技能有自己的版本链），只改过 Agent 级技能副本不会被判为「改过」；②自建包起版 1.0.0 后若上架、且社区已有同号不同内容，服务端会按「版本号终身绑定」返回 409，届时需发 1.0.1
 - [ ] 服务端发版顺序（已知事实，留作发布检查项）：按版本下载端点在 market-server 里，必须先部署服务端再发客户端；服务端未升级时 `DownloadVersion` 404 → 内容闸降级为「无法判定」→ 升级要求用户确认，不会静默误覆盖
+
+## 桌面端账号 Hub 直连（2026-12-01，经验见 .agents/notes/glm-experience-account-hub-desktop-direct-connect.md）
+
+- [ ] 真实 Hub 环境联调两台桌面端互控：拨号（phone 角色 + target=device_name）→ target_online 建会话 → 二进制帧桥接本机网关 → 断开切回；验证离线态回执与人话错误
+- [ ] 审计遗留待决策：① `market.account.hub_info` RPC 已注册但前端未消费（拨号由 hub_dial 直传 target），确认非预留后删 handler 与注册表项；② DEPLOY.md 「SSH 隧道 → 添加连接」入口在移除手动地址 modal 后已无 UI 可达（全前端已无 setRemoteUrl/switchMode('remote') 调用点），需补该通路的设备接入方式说明；`market/prefs/ConnectPaneRow.vue` 顶部注释仍写「局域网直连与手动添加」，口径同步更新
+- [ ] mDNS 已加 `enable_mdns` 配置开关、默认关闭；`device.scan` RPC 与 discovery 包仍保留（iOS 同网段兜底 + 非默认端口发现依赖）。后续若确认 iOS 也全量走中继，再评估删除 discovery 包与 device.scan
+
+## 无头实例账号登录（设备码 CLI 授权）
+
+- [ ] 真机联调：服务器（无界面 CLI 实例）跑 `mindx login` → 终端出授权链接 → 另一台已登录设备浏览器确认 → 服务器 daemon 拿到自己的 token 并 bind 设备身份、出现在账号设备列表；验证 done/error/超时三态文案
+

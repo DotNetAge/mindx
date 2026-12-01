@@ -68,6 +68,7 @@ func (d *Daemon) initRelayManager(ctx context.Context) {
 		Logger:      d.logger,
 		GatewayDial: d.dialGatewayForBridge,
 	})
+	mgr.SetDialBridge(d.dialGatewayForBridge)
 	mgr.Start(ctx, d.app.MarketAuthToken)
 	d.relayMgr = mgr
 	d.logger.Info("relay: 账号中继上行注册通道已启动", "url", hubURL)
