@@ -32,7 +32,7 @@ type RelayConfig struct {
 // 登记为本账号下的出口端；手机经 Hub 反向寻址到本连接。
 // 与旧配对组通道独立：不依赖短码、设备证书与局域网引导。
 type RelayManager struct {
-	cfg RelayConfig
+	cfg           RelayConfig
 	tokenProvider func() string
 
 	cancel context.CancelFunc
@@ -99,15 +99,15 @@ func (r *RelayManager) Reconnect() {
 // Hub 按角色区分 peer 绑定——daemon 帧回送其配对的 phone 连接，phone 帧按
 // targetHint 寻址到目标 daemon；本端以 phone 角色鉴权后，目标在线即建会话。
 type phoneDial struct {
-	target string
-	ws     *websocket.Conn
-	send   chan outMsg
-	done   chan struct{}
-	bridgeMu sync.Mutex
-	gw       *websocket.Conn
-	gwDone   chan struct{}
+	target     string
+	ws         *websocket.Conn
+	send       chan outMsg
+	done       chan struct{}
+	bridgeMu   sync.Mutex
+	gw         *websocket.Conn
+	gwDone     chan struct{}
 	dialBridge func() (*websocket.Conn, error)
-	log  relayLogger
+	log        relayLogger
 }
 
 // DialPhone 经 Hub 拨号同账号下指定设备；阻塞等待 target_online / peer_offline /
