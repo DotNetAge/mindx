@@ -324,6 +324,20 @@ func (m *MarketClient) Bind(deviceName, platform string) (int64, error) {
 	return out.Migrated, nil
 }
 
+// Presence 心跳上报：刷新服务端 last_seen_at（设备列表「最近活跃」用）。
+// 与 online 实时判定解耦——online 由 Hub 注册表负责，本方法只回写活跃时间。
+// 幂等、轻量；未登录不上报。
+func (m *MarketClient) Presence(deviceName, platform string) error {
+	if m.authToken == "" {
+		return fmt.Errorf("尚未登录社区")
+	}
+	if err := m.ensureIdentity(); err != nil {
+		return err
+	}
+	body := map[string]string{"client_id": m.clientID, "device_name": deviceName, "platform": platform}
+	return m.postJSON(m.apiBase+"/clients/presence", body, nil)
+}
+
 // Register 用户名密码注册：成功下发 AuthToken。
 func (m *MarketClient) Register(username, password, displayName string) (string, error) {
 	var out struct {

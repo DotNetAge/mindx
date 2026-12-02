@@ -336,7 +336,9 @@ func (d *Daemon) handleMarketUploadAvatar(_ context.Context, params json.RawMess
 func (d *Daemon) handleMarketHubInfo(_ context.Context, _ json.RawMessage) (any, error) {
 	hubURL := d.app.Config().RelayHubURL
 	if hubURL == "" {
-		hubURL = deriveRelayHubURL(d.app.Config().MarketActiveBase, d.app.Config().MarketAPIBase)
+		// base 口径与上行注册、市场客户端同源：换源 active base 优先，空跟随引导基址，
+		// 再空回落官方默认源；缺回落时默认官方源下此处恒返回「未取得 Hub 地址」。
+		hubURL = deriveRelayHubURL(d.app.Config().MarketActiveBase, d.app.Config().MarketAPIBase, bundle.DefaultMarketBase)
 	}
 	if hubURL == "" {
 		return nil, fmt.Errorf("未取得 Hub 地址")

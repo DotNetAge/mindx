@@ -48,7 +48,7 @@ const (
 const (
 	writeWait      = 10 * time.Second // 单次写超时
 	pongWait       = 60 * time.Second // 读超时（依赖 pong/消息续期）
-	pingPeriod     = 50 * time.Second // 客户端 ping 周期（须小于 pongWait）
+	pingPeriod     = 20 * time.Second // 客户端 ping 周期（须小于 pongWait；明显小于中间链路 ~50s 空闲回收阈值）
 	sendBufSize    = 256              // 发送队列长度（与服务端默认一致）
 	maxMessageSize = int64(4 << 20)   // 单条消息上限 4MB（与服务端一致）
 )

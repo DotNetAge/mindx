@@ -189,6 +189,9 @@ func (r *RelayManager) runLoop(ctx context.Context, tokenProvider func() string)
 		r.setConn(conn)
 		<-conn.done
 		r.setConn(nil)
+		if reason := conn.Reason(); reason != "" && r.cfg.Logger != nil {
+			r.cfg.Logger.Warn("relay: 上行注册连接断开", "reason", reason)
+		}
 		// 上行注册连接被顶替/断开后，本机作为发起端的呼入会话一并回收：
 		// 上行桥已断，呼入帧回拨本机网关失去意义，留着只会挂死在旧会话上。
 		r.HangupPhone()
@@ -306,7 +309,7 @@ func (pd *phoneDial) writePump() {
 			return
 		case <-ticker.C:
 			_ = pd.ws.SetWriteDeadline(time.Now().Add(writeWait))
-			if err := pd.ws.WriteControl(websocket.PingMessage, nil, time.Now()); err != nil {
+			if err := pd.ws.WriteControl(websocket.PingMessage, nil, time.Now().Add(writeWait)); err != nil {
 				pd.close()
 				return
 			}
@@ -439,6 +442,26 @@ type upConn struct {
 	bridgeMu sync.Mutex
 	gw       *websocket.Conn
 	gwDone   chan struct{}
+
+	// reason 记录连接退出的真实断开方/原因，供 runLoop 落日志，避免被 defer 吞掉。
+	reasonMu sync.Mutex
+	reason   string
+}
+
+// setReason 记录首次退出原因（后续覆盖不回写，保留根因）。
+func (c *upConn) setReason(format string, args ...any) {
+	c.reasonMu.Lock()
+	defer c.reasonMu.Unlock()
+	if c.reason == "" {
+		c.reason = fmt.Sprintf(format, args...)
+	}
+}
+
+// Reason 读取退出原因（未记录时为空）。
+func (c *upConn) Reason() string {
+	c.reasonMu.Lock()
+	defer c.reasonMu.Unlock()
+	return c.reason
 }
 
 func (c *upConn) close() {
@@ -461,12 +484,17 @@ func (c *upConn) writePump() {
 		case msg := <-c.send:
 			_ = c.ws.SetWriteDeadline(time.Now().Add(writeWait))
 			if err := c.ws.WriteMessage(msg.typ, msg.data); err != nil {
+				c.setReason("write_message_failed: %v", err)
 				c.close()
 				return
 			}
 		case <-ticker.C:
 			_ = c.ws.SetWriteDeadline(time.Now().Add(writeWait))
-			if err := c.ws.WriteControl(websocket.PingMessage, nil, time.Now()); err != nil {
+			// WriteControl 的 deadline 必须是未来时刻；传 time.Now() 会被 gorilla
+			// 判为 d<=0 直接返回 errWriteTimeout（websocket: write timeout），
+			// 表现为每 ping 周期一次假写超时、反复重连。
+			if err := c.ws.WriteControl(websocket.PingMessage, nil, time.Now().Add(writeWait)); err != nil {
+				c.setReason("write_ping_failed: %v", err)
 				c.close()
 				return
 			}
@@ -507,9 +535,15 @@ func (c *upConn) readPump() {
 	c.ws.SetPongHandler(func(string) error {
 		return c.ws.SetReadDeadline(time.Now().Add(pongWait))
 	})
+	// 显式回 Pong 并续期读超时（与旧通道 client.go 对齐；缺省 PingHandler 不续期）。
+	c.ws.SetPingHandler(func(appData string) error {
+		_ = c.ws.WriteControl(websocket.PongMessage, []byte(appData), time.Now().Add(writeWait))
+		return c.ws.SetReadDeadline(time.Now().Add(pongWait))
+	})
 	for {
 		msgType, data, err := c.ws.ReadMessage()
 		if err != nil {
+			c.setReason("read_message_failed: %v", err)
 			return
 		}
 		switch msgType {
@@ -537,6 +571,7 @@ func (c *upConn) handleControl(data []byte) {
 		if c.log != nil {
 			c.log.Warn("relay: 服务端拒绝连接", "error", ack.Error, "message", ack.Message)
 		}
+		c.setReason("server_rejected: %s %s", ack.Error, ack.Message)
 		c.close()
 	case msgReady, msgHello:
 		// 鉴权通过 / 连接欢迎，就绪态由 runLoop 观察连接存活即可

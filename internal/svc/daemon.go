@@ -475,6 +475,9 @@ func (d *Daemon) Start(ctx context.Context) error {
 	// ── 信件派发：地址上报 + 收件箱轮询（跨机器派工与汇报的直达/兜底通路） ──
 	d.startMailLoop(ctx)
 
+	// ── 活跃心跳：周期回写服务端 last_seen_at（设备列表「最近活跃」） ──
+	d.startPresenceLoop(ctx)
+
 	// 监听 shutdown 或 restart 信号
 	var restart bool
 	select {

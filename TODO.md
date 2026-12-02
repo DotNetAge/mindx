@@ -31,9 +31,13 @@
 ## 桌面端账号 Hub 直连（2026-12-01，经验见 .agents/notes/glm-experience-account-hub-desktop-direct-connect.md）
 
 - [ ] 真实 Hub 环境联调两台桌面端互控：拨号（phone 角色 + target=device_name）→ target_online 建会话 → 二进制帧桥接本机网关 → 断开切回；验证离线态回执与人话错误
-- [ ] 待真机验证：① 默认官方源下 Hub 地址回落 DefaultMarketBase 已补（此前 config 的 active/api base 为空且未回落，上行注册整体被禁用，列表全离线），重启新二进制后确认本机在注册表上线、在线状态正确显示；② 设备列表 10s 轮询刷新、离线设备保留「尝试连接」入口（后端回"这台设备当前离线"人话提示），待联调确认交互
+- [x] 实证「在线 MBP 被判离线」根因：MBP daemon 2.6.49（commit 8124274，11/26 构建）是 b9239e90 的祖先，缺默认官方源 Hub 地址回落；旧版 `MarketActiveBase/MarketAPIBase` 为空、`deriveRelayHubURL` 不回落 `DefaultMarketBase` → hubURL 空 → 上行注册通道不启动 → 服务端注册表无记录 → `/devices` IsOnline miss 判 offline。本机 2.6.54 含修复、RPC 实证 online=true。1314 端口局域网开放、hostname 正确，排除未开机/未跑
+- [ ] MBP（192.168.31.27，hostname liangrukundeMBP）升级 daemon 到含 b9239e90 的 ≥2.6.54 并重启，验收注册表上线、连接页转在线；升级前本机无法跨机握手取其 relay 日志（设备闸），以升级后回执为准
+- [ ] 待真机验证：① 设备列表 10s 轮询刷新、离线设备保留「尝试连接」入口（后端回"这台设备当前离线"人话提示），待联调确认交互；② 版本守护改为 RPC 探运行进程版本后，实机验证「磁盘已换新、旧进程未重启」场景能被检出并触发升级（当前本机进程=磁盘，未走旧进程路径）
 - [ ] 审计遗留待决策：① `market.account.hub_info` RPC 已注册但前端未消费（拨号由 hub_dial 直传 target），确认非预留后删 handler 与注册表项；② DEPLOY.md 「SSH 隧道 → 添加连接」入口在移除手动地址 modal 后已无 UI 可达（全前端已无 setRemoteUrl/switchMode('remote') 调用点），需补该通路的设备接入方式说明；`market/prefs/ConnectPaneRow.vue` 顶部注释仍写「局域网直连与手动添加」，口径同步更新
 - [ ] mDNS 已加 `enable_mdns` 配置开关、默认关闭；`device.scan` RPC 与 discovery 包仍保留（iOS 同网段兜底 + 非默认端口发现依赖）。后续若确认 iOS 也全量走中继，再评估删除 discovery 包与 device.scan
+- [x] 设备活跃时间心跳回写（2026-12-02 代码闭环，未打包上线）：服务端新增鉴权 `POST /clients/presence`（body `client_id/device_name/platform`，校验后 `TouchClient` 回写 `last_seen_at`）；daemon 登录后 60s 周期上报（首轮延迟 20s，失败仅 Debug 下轮重试），`MarketClient.Presence` 方法 + `svc/startPresenceLoop`，挂载在 `startMailLoop` 旁。online 仍由 Hub 注册表判定，与 last_seen 解耦。daemon `go build/vet/test`、服务端 `build/vet/test` 均绿；线上正式 daemon 仍跑旧 2.6.54，需下次打包重启才生效
+- [x] 本机上行 relay 约 51s 反复重连（2026-12-02 已定位，客户端侧规避落地，未打包上线）：补退出原因日志后取证为 `write_ping_failed: websocket: write timeout`，连接存活正好 50.0s（首个 ping tick 触发）。对照实验：pingPeriod 改 15s/20s 连接分别稳保 90s/70s 不断，50s 版本每周期必断 → 结论：外部链路（生产 Caddy 或上游）存在约 50s 空闲连接回收阈值，50s 心跳踩线被静默掐断，下次写 ping 暴露为写超时。已排除多副本顶替、mihomo TUN 劫持、纯 WriteControl deadline 初值、RPC 方法漏注册。客户端规避：pingPeriod 50s→20s；`WriteControl` deadline 由 `time.Now()` 改 `time.Now().Add(writeWait)`；readPump 补显式 PingHandler 回 Pong 并续期读超时。**未最终定界**：服务端断开日志/抓包在不可达生产机（本机无 sudo、不索要凭据），中间层阈值归属待上生产核对 `/etc/caddy/Caddyfile` reverse_proxy 空闲/读写超时与上游节点超时
 
 ## 无头实例账号登录（设备码 CLI 授权）
 
