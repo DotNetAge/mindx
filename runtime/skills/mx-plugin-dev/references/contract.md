@@ -1,42 +1,41 @@
 ---
-updated: 2026-10-11
+updated: 2026-12-03
 ---
 ## 目录
 
-- 1. 定位与三条硬边界 [L44-L51]
-- 2. 通用条目模型 [L52-L77]
-- 3. Sidebar — 分节导航 [L78-L108]
-- 4. Content — 单活动视图 [L109-L121]
-- 5. Detail — tabs + 轨道 [L122-L166]
-- 6. Overlay — 全局浮层 [L167-L185]
-- 6.1 Sheet — 全屏抽层 [L186-L202]
-- 6.2 Floater — 可拖动浮窗 [L203-L222]
-- 7. Toolbar — 窗口工具栏 [L223-L242]
-- 8. Settings — Preferences [L243-L265]
-- 8.5 文件类型接管（fileTypes） [L266-L284]
-- 9. AppShell 总面 [L285-L306]
-- 10. 服务上下文（跨插件唯一共享通道） [L307-L404]
-  - 10.1 跨插件响应的双形态（MVVM 译法，禁止事件总线） [L327-L337]
-  - 10.2 职责规则 [L338-L343]
-  - 10.3 范式：点击文件链接 → 另一插件以 Markdown 显示到 Detail [L344-L387]
-  - 10.4 内置壳服务（提供方 = app 装配层，类型定稿在 ui-shell/src/desktop-bridge.ts） [L388-L404]
-- 11. 版本通知机制（联动的数据源） [L405-L423]
-- 12. 启动期校验（违反即抛错，装配失败） [L424-L441]
-- 13. 编排语义（关键决策） [L442-L448]
-- 14. 视图区几何速查 [L449-L486]
-- 15. 样式与文案纪律 [L487-L492]
-- 16. 契约变更规则 [L493-L497]
-- 17. 数据校验边界（同进程信 TS，边界才校验） [L498-L512]
-- 18. 动态插件（在线插件 / market） [L513-L630]
-  - 18.1 入口签名与 SDK 注入 [L521-L531]
-  - 18.2 包格式与 manifest [L532-L555]
-  - 18.3 版本代际与安装目录 [L556-L563]
-  - 18.4 加载通道：mx-plugin:// 特权协议 [L564-L569]
-  - 18.5 IPC 桥与渲染侧加载器 [L570-L578]
-  - 18.6 市场服务端（API 时代）与信任模型 [L579-L583]
-  - 18.7 mw CLI — 打包与 Agent 安装回路（自扩展闭环） [L584-L602]
-  - 18.8 真机验收链路（market 机制专用，与普通插件 dev 5273 链路并行） [L603-L630]
-
+- 1. 定位与三条硬边界 [L43-L50]
+- 2. 通用条目模型 [L51-L76]
+- 3. Sidebar — 分节导航 [L77-L115]
+- 4. Content — 单活动视图 [L116-L128]
+- 5. Detail — tabs + 轨道 [L129-L173]
+- 6. Overlay — 全局浮层 [L174-L193]
+- 6.1 Sheet — 全屏抽层 [L194-L213]
+- 6.2 Floater — 可拖动浮窗 [L214-L233]
+- 7. Toolbar — 窗口工具栏 [L234-L253]
+- 8. Settings — Preferences [L254-L276]
+- 8.5 文件类型接管（fileTypes） [L277-L295]
+- 9. AppShell 总面 [L296-L317]
+- 10. 服务上下文（跨插件唯一共享通道） [L318-L415]
+  - 10.1 跨插件响应的双形态（MVVM 译法，禁止事件总线） [L338-L348]
+  - 10.2 职责规则 [L349-L354]
+  - 10.3 范式：点击文件链接 → 另一插件以 Markdown 显示到 Detail [L355-L398]
+  - 10.4 内置壳服务（提供方 = app 装配层，类型定稿在 ui-shell/src/desktop-bridge.ts） [L399-L415]
+- 11. 版本通知机制（联动的数据源） [L416-L434]
+- 12. 启动期校验（违反即抛错，装配失败） [L435-L452]
+- 13. 编排语义（关键决策） [L453-L459]
+- 14. 视图区几何速查 [L460-L497]
+- 15. 样式与文案纪律 [L498-L503]
+- 16. 契约变更规则 [L504-L508]
+- 17. 数据校验边界（同进程信 TS，边界才校验） [L509-L523]
+- 18. 动态插件（在线插件 / market） [L524-L644]
+  - 18.1 入口签名与 SDK 注入 [L532-L542]
+  - 18.2 包格式与 manifest [L543-L570]
+  - 18.3 版本代际与安装目录 [L571-L578]
+  - 18.4 加载通道：mx-plugin:// 特权协议 [L579-L584]
+  - 18.5 IPC 桥与渲染侧加载器 [L585-L593]
+  - 18.6 市场服务端（API 时代）与信任模型 [L594-L598]
+  - 18.7 mw CLI — 打包与 Agent 安装回路（自扩展闭环） [L599-L617]
+  - 18.8 真机验收链路（market 机制专用，与普通插件 dev 5273 链路并行） [L618-L644]
 # mindx-work 八区契约（完整版）
 
 本文件是 `ui-shell` 内核契约的完整说明，签名与实现一一对应（来源：`ui-shell/src/views.ts` / `createApp.ts` / `services.ts` / `changes.ts` / `registry.ts`）。SKILL.md 只留速查，用到哪个区的细节来这里查。
@@ -85,6 +84,12 @@ interface SidebarViewApi<C> {
   remove(id: string): void
   has(id: string): boolean
   readonly entries: readonly SidebarEntry<C>[]
+  /** 向已存在的 section 追加一行（section 必须已 Sidebar.add 注册，否则抛错）。
+   *  跨插件共享 section 的唯一通道——允许服务插件往一个预先注册好的空 section 里
+   *  逐行追加，而不是每个插件各自 Sidebar.add 独立 section。 */
+  append(sectionId: string, row: SidebarRow<C>): void
+  /** 从已存在的 section 移除一行（rowId 不存在静默跳过）；与 append 配对 */
+  removeRow(sectionId: string, rowId: string): void
   addHeader(entry: Entry<C>): void   // 顶部固定区席位
   addFooter(entry: Entry<C>): void   // 底部固定区席位
   readonly headers: readonly Entry<C>[]
@@ -105,6 +110,8 @@ interface SidebarRow<C> {
   variant?: 'button'    // 按钮卡形态（如"新会话"）：动作行不承载选中底
 }
 ```
+
+**具名插行**（`append` / `removeRow`）：跨插件共享分节的唯一通道——服务插件往一个预先注册好的空 section 逐行追加（section 未注册抛错、行 id 重复抛错、行缺 id/label 抛错）；`removeRow` 对不存在的 section 静默跳过、行不存在同样静默。适用：权限（perms）下发后同步增删无权限行、服务插件聚合多方入口行。
 
 ## 4. Content — 单活动视图
 
@@ -520,7 +527,7 @@ interface ChangeHub {
 
 八区契约对动态插件**完全适用**：入口签名、注册 API、样式军规、id 前缀、清理函数一视同仁。在线插件（market）与预置插件（core）的唯一差异是**可删除性**——机制零分叉。order 取值一条必须遵守：在线插件注册条目 order 一律 ≥ 1001（1–1000 为壳内置与预置插件保留段，§2）。
 
-**权威源目录**（结论，细则读规范 §11.1）：外部插件源码（官方可选件与 LLM 开发插件）一律放项目 `.agents/plugins/<id>/`；构建期 `scripts/optional-plugins/build.mjs` 扫描该目录逐个产出 .mindpkg，**按 `distribution` 字段分流**（2026-10-22 定案）：缺省 = 官方可选件搭载（dist-optional/ → electron-builder extraResources → 向导「安装」步与设置插件页「官方可选件」区选择式释放安装，origin=core-optional）；`"distribution": "market"` = 市场分发（dist-market/ → 展开落 mindx-market/contents/plugins/<id>/ → build-market.mjs 上架资源社区，按需安装）。
+**权威源目录**（结论，细则读规范 §11.1）：外部插件源码（官方可选件与 LLM 开发插件）一律放项目 `.agents/plugins/<id>/`；构建期 `scripts/optional-plugins/build.mjs` 扫描该目录逐个产出 .mindpkg，**按 `distribution` 字段分流**：缺省 = 官方可选件搭载（dist-optional/ → electron-builder extraResources → 向导「安装」步与设置插件页「官方可选件」区选择式释放安装，origin=core-optional）；`"distribution": "market"` = 市场分发（dist-market/ → 展开落 mindx-market/contents/plugins/<id>/ → build-market.mjs 上架资源社区，按需安装）。
 
 ### 18.1 入口签名与 SDK 注入
 
@@ -544,9 +551,9 @@ zip 包 = `manifest.json` + `entry`（.mjs）+ 静态资源（.json / .css / .sv
   "version": "1.0.0",           // semver 三段，强制
   "description": "一句话说明",   // 必填非空白
   "author": "MindX",            // 必填：作者显示昵称（署名用）
-  "author_name": "mindx",       // 2026-10-21 定案必填：作者用户名（不显示，标识资源社区账号）
-  "title": "Git 图",            // 2026-10-21 定案必填：展示标题（市场卡片/安装确认/已装列表）
-  "icon": "assets/icon.svg",    // 2026-10-21 定案必填：包内相对图片路径（.svg/.png，随包携带）
+  "author_name": "mindx",       // 必填：作者用户名（不显示，标识资源社区账号）
+  "title": "Git 图",            // 必填：展示标题（市场卡片/安装确认/已装列表）
+  "icon": "assets/icon.svg",    // 必填：包内相对图片路径（.svg/.png，随包携带）
   "distribution": "market",     // 可选：市场分发（输出 dist-market/ 落 contents/plugins 上架，不搭载发行）；缺省 = 官方可选件搭载
   "url": "https://…",           // 可选，网站
   "repo": "https://…",          // 可选，源码库
@@ -558,7 +565,7 @@ zip 包 = `manifest.json` + `entry`（.mjs）+ 静态资源（.json / .css / .sv
 }
 ```
 
-- manifest 语义校验唯一家 = `ui-shell` 导出的校验函数，**两层口径**（2026-10-22 契约迁移定案）：`manifestIssues(value)` 全量（核心 + 扩展字段，新安装/新发布强校验，electron plugin-store 为执行点）；`manifestCoreIssues(value)` 仅核心（**加载路径用**——已安装的旧代际包是旧契约下的合法包，不被新必填字段回溯拒绝，缺省字段展示层回退 title||name、首字母头像）。
+- manifest 语义校验唯一家 = `ui-shell` 导出的校验函数，**两层口径**：`manifestIssues(value)` 全量（核心 + 扩展字段，新安装/新发布强校验，electron plugin-store 为执行点）；`manifestCoreIssues(value)` 仅核心（**加载路径用**——已安装的旧代际包是旧契约下的合法包，不被新必填字段回溯拒绝，缺省字段展示层回退 title||name、首字母头像）。
 - 主进程只做**机械校验**（id/version 字符格式、title/icon/author_name 非空与 icon 文件存在、entry 存在、zip 内路径不越界、后缀白名单）防路径穿越——§17 边界分工：渲染侧管语义，主进程管机械，两层各自完整，不互代。
 
 ### 18.3 版本代际与安装目录
@@ -603,7 +610,7 @@ mw plugin list --json                    # 机器可读回执：{ ok, data }；�
 mw plugin use <id> <version>             # 切版回滚；enable / disable / uninstall / export 同套
 ```
 
-- 安装根（已统一，2026-10-25 定案）：App 主进程与 mw CLI 缺省根同为 **`~/.mindx/plugins`**——dev 与打包发行无差异，dev 环境下 CLI 装的包 dev 实例**同样可见**（旧「双根分裂」问题已随 userData 根废弃而根治）；`MW_PLUGIN_ROOT` 仅诊断覆盖用。
+- 安装根（已统一）：App 主进程与 mw CLI 缺省根同为 **`~/.mindx/plugins`**——dev 与打包发行无差异，dev 环境下 CLI 装的包 dev 实例**同样可见**（旧「双根分裂」问题已随 userData 根废弃而根治）；`MW_PLUGIN_ROOT` 仅诊断覆盖用。
 
 - 即时生效链：CLI 原子写 installed.json → 主进程 watch 安装根目录（防抖 300ms；**watch 目录而非文件**——原子替换走 rename，文件句柄失效）→ 广播 `plugins:changed` → market store 差分激活（新装且启用 → activate；停用 → deactivate；切版 → 先停再激活；首刷只建快照防误激活）。
 - Agent 写包验收注意：manifest 全量校验仍由渲染侧 manifestIssues 执行（§18.5）——CLI 安装只过机械校验，包合法但契约违规会在激活期失败并回滚；用 `mw plugin list` 确认落盘状态 + 设置 → 插件页确认激活状态。
@@ -621,7 +628,7 @@ pkill -f "remote-debugging-port=9223"; sleep 2
 ps aux | grep "[9]223" | awk '{print $2}' | xargs kill -9 2>/dev/null
 
 # 3. 启动（市场源与产物目录均为 env 注入；默认域是占位符，本地验收必须覆盖。
-#    安装根 = ~/.mindx/plugins 机器级唯一根（2026-10-25 定案）：dev 实例与 mw CLI
+#    安装根 = ~/.mindx/plugins 机器级唯一根：dev 实例与 mw CLI
 #    缺省根天然一致，CLI 装包实例直接感知，无需 MW_PLUGIN_ROOT（仅多实例隔离时用））
 cd mindx-work/electron && \
   MX_MARKET_INDEX_URL="http://127.0.0.1:8899/index.json" \
