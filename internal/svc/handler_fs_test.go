@@ -63,16 +63,16 @@ func TestHandleFSList(t *testing.T) {
 	}
 }
 
-func TestHandleFSList_AutoCreateAndErrors(t *testing.T) {
+func TestHandleFSList_MissingPathErrors(t *testing.T) {
 	d := fsTestDaemon()
 
-	// 不存在的目录自动创建
+	// 不存在的目录必须报错，且不得被自动创建（列目录不承担建目录职责）
 	missing := filepath.Join(t.TempDir(), "made", "up")
-	if _, err := d.handleFSList(context.Background(), mustParams(t, rpc.FSListParams{Path: missing})); err != nil {
-		t.Fatalf("auto-create list error = %v", err)
+	if _, err := d.handleFSList(context.Background(), mustParams(t, rpc.FSListParams{Path: missing})); err == nil {
+		t.Error("missing path: expected error, got nil")
 	}
-	if fi, err := os.Stat(missing); err != nil || !fi.IsDir() {
-		t.Errorf("expected auto-created dir at %s, err=%v", missing, err)
+	if fi, statErr := os.Stat(missing); !os.IsNotExist(statErr) {
+		t.Errorf("missing path must not be auto-created, stat=%v fi=%v", statErr, fi)
 	}
 
 	// 传文件路径 → not a directory

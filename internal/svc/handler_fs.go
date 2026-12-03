@@ -45,14 +45,9 @@ func (d *Daemon) handleFSList(_ context.Context, params json.RawMessage) (any, e
 
 	info, err := os.Stat(absPath)
 	if err != nil {
-		if os.IsNotExist(err) {
-			if mkdirErr := os.MkdirAll(absPath, 0755); mkdirErr != nil {
-				return nil, fmt.Errorf("path does not exist and cannot create: %s: %w", cleanPath, mkdirErr)
-			}
-		} else {
-			return nil, fmt.Errorf("access error: %w", err)
-		}
-	} else if !info.IsDir() {
+		return nil, fmt.Errorf("cannot access path: %w", err)
+	}
+	if !info.IsDir() {
 		return nil, fmt.Errorf("not a directory: %s", cleanPath)
 	}
 
