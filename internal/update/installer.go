@@ -554,3 +554,44 @@ func CleanupBinaryBackup() {
 	}
 	_ = os.Remove(exe + ".old")
 }
+
+// HasBackup 是否存在上一次升级留下的 <exe>.old 备份。只做存在性判定，
+// 不触碰主二进制与运行服务，供回滚前先决定是否需要停服。
+func (u *Updater) HasBackup() bool {
+	exe, err := os.Executable()
+	if err != nil {
+		return false
+	}
+	_, err = os.Stat(exe + ".old")
+	return err == nil
+}
+
+// RollbackBackup 把上次替换保留的 <exe>.old 备份恢复为主二进制。
+// 用于新版本替换后无法启动、需要退回旧版本的兜底场景。
+// 返回是否执行了回滚（无备份返回 false，error 仅在备份存在但恢复失败时返回）。
+func (u *Updater) RollbackBackup() (bool, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return false, fmt.Errorf("get executable path: %w", err)
+	}
+	backup := exe + ".old"
+	if _, err := os.Stat(backup); err != nil {
+		if os.IsNotExist(err) {
+			return false, nil
+		}
+		return false, err
+	}
+	// 主路径上可能残留起不来的新二进制：先移除，再把备份 rename 回来。
+	_ = os.Remove(exe)
+	if err := os.Rename(backup, exe); err != nil {
+		return false, fmt.Errorf("restore backup binary: %w", err)
+	}
+	// 版本标记一并退回升级前版本，避免 config 记录新版而磁盘是旧二进制。
+	if u.saveConfig != nil {
+		if err := u.saveConfig(u.currentVer); err != nil {
+			u.logf("warning: failed to roll back installed version: %v", err)
+		}
+	}
+	u.logf("rolled back to previous binary from %s", backup)
+	return true, nil
+}

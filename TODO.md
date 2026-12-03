@@ -43,3 +43,12 @@
 
 - [ ] 真机联调：服务器（无界面 CLI 实例）跑 `mindx login` → 终端出授权链接 → 另一台已登录设备浏览器确认 → 服务器 daemon 拿到自己的 token 并 bind 设备身份、出现在账号设备列表；验证 done/error/超时三态文案
 
+## 桌面端更新链路（证据见 .agents/notes/glm-实证-壳更新不联动核替换-daemon两段式断点.md）
+
+- [ ] 坏产物回滚真机演练：构造一个加载即崩溃的二进制替换上去，验证 `applyUpgrade`/`upgrade --rollback` 能用 `.old` 备份拉回旧核并恢复 1314 网关；验收：回滚后 RPC `server.version` 为旧版本、端口 LISTEN、无残留崩溃循环。当前仅验证了成功升级主链路与无备份回滚不误停服务
+- [ ] 壳侧 TS 联动真机验收：重新打包壳（或 dev 启动 Electron），在本机核落后随包锚定时触发启动，验证 `ensureDaemonVersionCurrent` 自动 `applyDaemonUpdate`、免二次点击；当前真机只验证了 CLI `upgrade --yes --from` 主链路，Electron 主进程内的 ensure 逻辑未跑过
+- [ ] 回滚能力随下次打包发布进随包归档与磁盘核：当前本机归档与线上 2.6.55 为旧构建，不含 `--rollback` 与 `RollbackBackup`；下次打包需把含回滚代码的新核打进随包 tar.gz，运行 CLI 才带兜底
+- [ ] 历史 20:54 崩溃报告签名/装载损坏成因定界（打包流程或 quarantine 属性处理）；`daemon-update.err.log` 留痕格式待一次真实失败样本核对可读性
+
+
+

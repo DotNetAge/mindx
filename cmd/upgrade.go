@@ -60,6 +60,13 @@ func runUpgrade(cmd *cobra.Command, args []string) error {
 		},
 	)
 
+	// 0. 回滚：上一次替换留下的 .old 备份恢复为当前二进制并重启服务。
+	// 用于新版本替换后启动失败/中途崩溃、CLI 已退出、内部回滚未覆盖的兜底场景。
+	rollback, _ := cmd.Flags().GetBool("rollback")
+	if rollback {
+		return runRollback(updater)
+	}
+
 	// 1. Check only
 	if onlyCheck {
 		fmt.Println("🔍 正在检查更新...")
@@ -172,6 +179,30 @@ func acquireFromNetwork(updater *update.Updater, ctx context.Context) (string, s
 	return bin, version, nil
 }
 
+// runRollback 停掉当前（可能起不来的）服务，用 .old 备份恢复旧二进制并拉起。
+// 兜底新版本替换后启动失败/中途崩溃、CLI 已退出、内部回滚未覆盖的场景。
+// 无备份时直接返回，不停服、不替换，避免把还在正常跑的旧服务误停。
+func runRollback(updater *update.Updater) error {
+	if !updater.HasBackup() {
+		return fmt.Errorf("未找到可回滚的旧版本备份（.old 不存在）")
+	}
+	if status, err := setup.CheckDaemon(); err == nil && status == setup.DaemonRunning {
+		_ = setup.StopDaemon()
+	}
+	rolled, err := updater.RollbackBackup()
+	if err != nil {
+		return fmt.Errorf("回滚旧版本失败: %w", err)
+	}
+	if !rolled {
+		return fmt.Errorf("未找到可回滚的旧版本备份（.old 不存在）")
+	}
+	if err := setup.StartDaemon(); err != nil {
+		return fmt.Errorf("回滚后旧版本服务启动失败: %w", err)
+	}
+	fmt.Println("✅ 已回滚到旧版本并恢复后台服务")
+	return nil
+}
+
 func applyUpgrade(updater *update.Updater, stageBinary, version string) error {
 	daemonWasRunning := false
 	status, err := setup.CheckDaemon()
@@ -202,11 +233,25 @@ func applyUpgrade(updater *update.Updater, stageBinary, version string) error {
 	if daemonWasRunning {
 		fmt.Println("  → 正在重启后台服务...")
 		if err := setup.StartDaemon(); err != nil {
-			fmt.Printf("⚠️  后台服务重启失败: %v\n", err)
-			fmt.Println("   请手动运行 'mindx restart'。")
-		} else {
-			fmt.Println("  ✅ 后台服务已重启")
+			fmt.Printf("⚠️  新版本后台服务启动失败: %v\n", err)
+			// 兜底回滚：新核起不来，先停掉可能在崩溃循环的新进程，用 .old 备份
+			// 恢复旧二进制并拉起，避免服务躺尸。
+			_ = setup.StopDaemon()
+			rolled, rbErr := updater.RollbackBackup()
+			if rbErr != nil {
+				return fmt.Errorf("新版本启动失败: %v；且回滚旧版本失败: %v；备份在 %s.old，请手动恢复", err, rbErr, os.Args[0])
+			}
+			if !rolled {
+				fmt.Println("   未找到旧版本备份，请手动运行 'mindx restart'。")
+				return fmt.Errorf("新版本启动失败: %w", err)
+			}
+			if startErr := setup.StartDaemon(); startErr != nil {
+				return fmt.Errorf("新版本启动失败: %v；回滚旧版本后服务仍未拉起: %v；请手动运行 'mindx start'", err, startErr)
+			}
+			fmt.Println("  ✅ 已回滚到旧版本并恢复后台服务")
+			return fmt.Errorf("新版本 v%s 启动失败，已自动回滚到旧版本: %w", version, err)
 		}
+		fmt.Println("  ✅ 后台服务已重启")
 	} else {
 		fmt.Println("ℹ️  升级前后台服务未在运行，需要时运行 'mindx start' 启动。")
 	}
@@ -220,5 +265,6 @@ func init() {
 	upgradeCmd.Flags().Bool("yes", false, "Apply without confirmation (service restarts briefly)")
 	upgradeCmd.Flags().String("from", "", "Stage from a local release archive instead of downloading (MindX shell bundled kernel)")
 	upgradeCmd.Flags().String("version", "", "Version of the --from archive (required with --from)")
+	upgradeCmd.Flags().Bool("rollback", false, "Roll back to the previous binary backup after a failed update")
 	rootCmd.AddCommand(upgradeCmd)
 }
