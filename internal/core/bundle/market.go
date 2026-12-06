@@ -305,8 +305,8 @@ func (m *MarketClient) Me() (*MarketUser, error) {
 }
 
 // Bind 将本设备绑定到 AuthToken 对应用户（服务端单事务：user_id 落值 + 匿名评分迁移）。
-// deviceName/platform 为设备元数据上报（设备列表渲染用；空值不覆盖）。幂等、单向；返回迁移的匿名评分条数。
-func (m *MarketClient) Bind(deviceName, platform string) (int64, error) {
+// deviceName/platform/lanAddr 为设备元数据上报（设备列表渲染用；空值不覆盖）。幂等、单向；返回迁移的匿名评分条数。
+func (m *MarketClient) Bind(deviceName, platform, lanAddr string) (int64, error) {
 	if m.authToken == "" {
 		return 0, fmt.Errorf("尚未登录社区")
 	}
@@ -317,7 +317,7 @@ func (m *MarketClient) Bind(deviceName, platform string) (int64, error) {
 		Bound    bool  `json:"bound"`
 		Migrated int64 `json:"migrated"`
 	}
-	body := map[string]string{"client_id": m.clientID, "device_name": deviceName, "platform": platform}
+	body := map[string]string{"client_id": m.clientID, "device_name": deviceName, "platform": platform, "lan_addr": lanAddr}
 	if err := m.postJSON(m.apiBase+"/clients/bind", body, &out); err != nil {
 		return 0, err
 	}
@@ -327,14 +327,14 @@ func (m *MarketClient) Bind(deviceName, platform string) (int64, error) {
 // Presence 心跳上报：刷新服务端 last_seen_at（设备列表「最近活跃」用）。
 // 与 online 实时判定解耦——online 由 Hub 注册表负责，本方法只回写活跃时间。
 // 幂等、轻量；未登录不上报。
-func (m *MarketClient) Presence(deviceName, platform string) error {
+func (m *MarketClient) Presence(deviceName, platform, lanAddr string) error {
 	if m.authToken == "" {
 		return fmt.Errorf("尚未登录社区")
 	}
 	if err := m.ensureIdentity(); err != nil {
 		return err
 	}
-	body := map[string]string{"client_id": m.clientID, "device_name": deviceName, "platform": platform}
+	body := map[string]string{"client_id": m.clientID, "device_name": deviceName, "platform": platform, "lan_addr": lanAddr}
 	return m.postJSON(m.apiBase+"/clients/presence", body, nil)
 }
 
@@ -384,6 +384,8 @@ type MarketDevice struct {
 	LastSeenAt string `json:"last_seen_at"`
 	// Online 是否当前经 Hub 在线（旧服务端不返回时缺省 false）。
 	Online bool `json:"online"`
+	// LanAddr 私网可达地址 ip:port（桌面同网段直连用；空串 = 不可直连）。
+	LanAddr string `json:"lan_addr"`
 }
 
 // TrustTicket 同账号互信凭据（服务端 POST /devices/trust/start 下发）：

@@ -369,36 +369,49 @@ func TestSetAllowedFalseDisconnects(t *testing.T) {
 	}
 }
 
-// TestHandshakeAccountTrust 同账号互信路径（跨端连接第二步）：凭据已由
-// 握手层向社区服务端核验通过后才传入——到闸里免弹窗直接登记签发令牌，
-// 作用域仍为 ask，设备列表标注来源 account，重连凭令牌免互信。
+// TestHandshakeAccountTrust 同账号凭据只作弹窗身份佐证，不跳过审批：
+// 握手先落 pending 等主人确认；批准后设备标注来源 account，作用域 ask，重连凭令牌免配对。
 func TestHandshakeAccountTrust(t *testing.T) {
 	mgr := newTestManager(t)
 	trust := &AccountTrust{Nonce: "nonce-x", ClientID: "client-a"}
 	res := mgr.Handshake("conn-a", "dev-self", "我自己的另一台 Mac", "macos", "", "", trust)
-	if res.Status != "paired" || res.Token == "" {
-		t.Fatalf("同账号互信应直接 paired 并下发令牌，得到 %+v", res)
+	// 同账号不免批：先进入待审批弹窗，不直接 paired、不下发令牌
+	if res.Status != "pending" || res.Token != "" {
+		t.Fatalf("同账号凭据应进入待审批弹窗，得到 %+v", res)
 	}
-	if got := mgr.ScopeOf("conn-a"); got != ScopeAsk {
-		t.Fatalf("互信设备作用域应为 ask，得到 %q", got)
-	}
-	// 设备列表标注来源
-	var source string
-	for _, dev := range mgr.Status()["devices"].([]map[string]any) {
-		if dev["id"] == "dev-self" {
-			source, _ = dev["trust_source"].(string)
+	// 请求须带同账号标记（弹窗展示用）
+	mgr.mu.Lock()
+	var req *PairRequest
+	for _, r := range mgr.requests {
+		if r.DeviceID == "dev-self" {
+			req = r
 		}
 	}
-	if source != TrustAccount {
-		t.Fatalf("设备来源应标注 %q，得到 %q", TrustAccount, source)
+	mgr.mu.Unlock()
+	if req == nil || !req.TrustAccount {
+		t.Fatal("待审批请求应记录同账号标记")
 	}
-	// 重连凭令牌免互信（trust 传 nil 也应 paired）
-	if res2 := mgr.Handshake("conn-a2", "dev-self", "我自己的另一台 Mac", "macos", res.Token, "", nil); res2.Status != "paired" {
-		t.Fatalf("互信设备凭令牌重连应 paired，得到 %+v", res2)
+	// 主人在弹窗批准
+	if err := mgr.Approve(req.RequestID); err != nil {
+		t.Fatalf("批准失败: %v", err)
+	}
+	// 批准后设备标注来源 account，作用域 ask
+	mgr.mu.Lock()
+	dev := mgr.devices["dev-self"]
+	mgr.mu.Unlock()
+	if dev.ID == "" {
+		t.Fatal("批准后应落设备记录")
+	}
+	if dev.Scope != ScopeAsk || dev.TrustSource != TrustAccount {
+		t.Fatalf("批准设备作用域/来源不符，得到 scope=%q source=%q", dev.Scope, dev.TrustSource)
+	}
+	// 重连凭令牌免配对
+	if res2 := mgr.Handshake("conn-a2", "dev-self", "我自己的另一台 Mac", "macos", dev.Token, "", nil); res2.Status != "paired" {
+		t.Fatalf("设备凭令牌重连应 paired，得到 %+v", res2)
 	}
 	// 互信不等于本机全权
 	if mgr.LocalVerified("conn-a") {
-		t.Fatal("互信设备不应获得本机直通身份")
+		t.Fatal("同账号设备不应获得本机直通身份")
 	}
 }
 

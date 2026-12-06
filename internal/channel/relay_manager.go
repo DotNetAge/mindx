@@ -38,25 +38,13 @@ type RelayManager struct {
 	cancel context.CancelFunc
 	mu     sync.Mutex
 	cn     *upConn
-	phone  *phoneDial
 	// wake 缓冲信号：Reconnect 唤醒可能在沉睡退避/空轮询的循环。
 	wake chan struct{}
-
-	// dialBridge 主动呼入（desktop→desktop）建桥回调：由 svc 层注入，
-	// 拨号本机网关并完成握手。仅呼入端在发起目标会话时按需建立。
-	dialBridge func() (*websocket.Conn, error)
 }
 
 // NewRelayManager 组装上行注册通道管理器。
 func NewRelayManager(cfg RelayConfig) *RelayManager {
 	return &RelayManager{cfg: cfg, wake: make(chan struct{}, 1)}
-}
-
-// SetDialBridge 注入主动呼入建桥回调（svc 层装配）；空回调时呼入帧回落丢弃。
-func (r *RelayManager) SetDialBridge(fn func() (*websocket.Conn, error)) {
-	r.mu.Lock()
-	r.dialBridge = fn
-	r.mu.Unlock()
 }
 
 // Start 启动后台重连循环；tokenProvider 每次拨号时读取当前登录令牌。
@@ -95,59 +83,6 @@ func (r *RelayManager) Reconnect() {
 	}
 }
 
-// phoneDial 桌面端主动呼入会话：与 daemon 上行注册同一条 Hub 连接的独立副通道。
-// Hub 按角色区分 peer 绑定——daemon 帧回送其配对的 phone 连接，phone 帧按
-// targetHint 寻址到目标 daemon；本端以 phone 角色鉴权后，目标在线即建会话。
-type phoneDial struct {
-	target     string
-	ws         *websocket.Conn
-	send       chan outMsg
-	done       chan struct{}
-	bridgeMu   sync.Mutex
-	gw         *websocket.Conn
-	gwDone     chan struct{}
-	dialBridge func() (*websocket.Conn, error)
-	log        relayLogger
-}
-
-// DialPhone 经 Hub 拨号同账号下指定设备；阻塞等待 target_online / peer_offline /
-// error 回执。对端在线后二进制业务帧经本会话透传。
-func (r *RelayManager) DialPhone(target string) error {
-	if r.cfg.URL == "" {
-		return fmt.Errorf("云端连接未配置")
-	}
-	token := r.tokenProvider()
-	if token == "" {
-		return fmt.Errorf("未登录 MindX 账号")
-	}
-	r.mu.Lock()
-	dial := r.dialBridge
-	r.mu.Unlock()
-	pd, err := dialPhone(r.cfg.URL, token, target, r.cfg.Logger, dial)
-	if err != nil {
-		return err
-	}
-	r.mu.Lock()
-	if r.phone != nil {
-		r.phone.close()
-	}
-	r.phone = pd
-	r.mu.Unlock()
-	go pd.pump(r)
-	return nil
-}
-
-// HangupPhone 结束主动呼入会话（切回本机/断开远程）。
-func (r *RelayManager) HangupPhone() {
-	r.mu.Lock()
-	pd := r.phone
-	r.phone = nil
-	r.mu.Unlock()
-	if pd != nil {
-		pd.close()
-	}
-}
-
 // sleepOrWake 等待定时到期、ctx 取消或被 Reconnect 唤醒；返回 false 表示应退出循环。
 func (r *RelayManager) sleepOrWake(ctx context.Context, d time.Duration) bool {
 	t := time.NewTimer(d)
@@ -175,7 +110,7 @@ func (r *RelayManager) runLoop(ctx context.Context, tokenProvider func() string)
 			}
 			continue
 		}
-		conn, err := dialRelay(r.cfg.URL, tokenProvider(), deviceIdentity(), r.cfg.Logger, r.cfg.GatewayDial, r.dialBridge)
+		conn, err := dialRelay(r.cfg.URL, tokenProvider(), deviceIdentity(), r.cfg.Logger, r.cfg.GatewayDial)
 		if err != nil {
 			r.cfg.Logger.Warn("relay: 上行注册连接失败", "error", err.Error())
 			if !r.sleepOrWake(ctx, backoff) {
@@ -192,9 +127,6 @@ func (r *RelayManager) runLoop(ctx context.Context, tokenProvider func() string)
 		if reason := conn.Reason(); reason != "" && r.cfg.Logger != nil {
 			r.cfg.Logger.Warn("relay: 上行注册连接断开", "reason", reason)
 		}
-		// 上行注册连接被顶替/断开后，本机作为发起端的呼入会话一并回收：
-		// 上行桥已断，呼入帧回拨本机网关失去意义，留着只会挂死在旧会话上。
-		r.HangupPhone()
 		if ctx.Err() != nil {
 			return
 		}
@@ -204,208 +136,7 @@ func (r *RelayManager) runLoop(ctx context.Context, tokenProvider func() string)
 	}
 }
 
-// dialPhone 建立主动呼入副通道：连 Hub → 发 auth（phone 角色 + target 寻址）→
-// 等服务端 target_online 回执。离线/错误回执以人话错误返回。
-func dialPhone(url, token, target string, log relayLogger, gwDial func() (*websocket.Conn, error)) (*phoneDial, error) {
-	if token == "" {
-		return nil, fmt.Errorf("未登录 MindX 账号")
-	}
-	ws, _, err := websocket.DefaultDialer.Dial(url, http.Header{
-		"Authorization": []string{"Bearer " + token},
-	})
-	if err != nil {
-		return nil, fmt.Errorf("云端连接失败：%w", err)
-	}
-	pd := &phoneDial{
-		target:     target,
-		ws:         ws,
-		send:       make(chan outMsg, sendBufSize),
-		done:       make(chan struct{}),
-		dialBridge: gwDial,
-		log:        log,
-	}
-	authMsg := clientMsg{Type: msgAuth, Token: token, Role: RolePhone, Target: target}
-	data, _ := json.Marshal(authMsg)
-	_ = ws.SetWriteDeadline(time.Now().Add(writeWait))
-	if err := ws.WriteMessage(websocket.TextMessage, data); err != nil {
-		_ = ws.Close()
-		return nil, err
-	}
-
-	// 等待首个控制回执：target_online 即会话建立；peer_offline/error 直接判负。
-	_ = ws.SetReadDeadline(time.Now().Add(15 * time.Second))
-	for {
-		msgType, raw, err := ws.ReadMessage()
-		if err != nil {
-			_ = ws.Close()
-			return nil, fmt.Errorf("云端连接中断，请稍后重试")
-		}
-		if msgType != websocket.TextMessage {
-			continue
-		}
-		var ack struct {
-			Type    string `json:"type"`
-			Message string `json:"message"`
-		}
-		if json.Unmarshal(raw, &ack) != nil {
-			continue
-		}
-		switch ack.Type {
-		case msgTargetOnline:
-			_ = ws.SetReadDeadline(time.Now().Add(pongWait))
-			return pd, nil
-		case msgPeerOffline:
-			_ = ws.Close()
-			return nil, fmt.Errorf("这台设备当前离线，请确认它已开机并联网")
-		case msgError:
-			_ = ws.Close()
-			return nil, fmt.Errorf("云端拒绝连接：%s", ack.Message)
-		default:
-			// hello/ready 等欢迎帧忽略，继续等寻址回执
-		}
-	}
-}
-
-// pump 呼入会话收发泵：二进制业务帧桥接本机网关，文本控制帧随连接关闭/错误退出。
-func (pd *phoneDial) pump(r *RelayManager) {
-	defer pd.close()
-	_ = pd.ws.SetReadDeadline(time.Now().Add(pongWait))
-	pd.ws.SetPongHandler(func(string) error { return pd.ws.SetReadDeadline(time.Now().Add(pongWait)) })
-	go pd.writePump()
-	for {
-		msgType, data, err := pd.ws.ReadMessage()
-		if err != nil {
-			return
-		}
-		switch msgType {
-		case websocket.BinaryMessage:
-			pd.relayToGateway(data)
-		case websocket.TextMessage:
-			var ack struct {
-				Type string `json:"type"`
-			}
-			if json.Unmarshal(data, &ack) != nil {
-				continue
-			}
-			if ack.Type == msgPeerOffline || ack.Type == msgError {
-				return
-			}
-		}
-	}
-}
-
-func (pd *phoneDial) writePump() {
-	ticker := time.NewTicker(pingPeriod)
-	defer ticker.Stop()
-	for {
-		select {
-		case msg := <-pd.send:
-			_ = pd.ws.SetWriteDeadline(time.Now().Add(writeWait))
-			if err := pd.ws.WriteMessage(msg.typ, msg.data); err != nil {
-				pd.close()
-				return
-			}
-		case <-pd.done:
-			return
-		case <-ticker.C:
-			_ = pd.ws.SetWriteDeadline(time.Now().Add(writeWait))
-			if err := pd.ws.WriteControl(websocket.PingMessage, nil, time.Now().Add(writeWait)); err != nil {
-				pd.close()
-				return
-			}
-		}
-	}
-}
-
-func (pd *phoneDial) close() {
-	select {
-	case <-pd.done:
-		return
-	default:
-		close(pd.done)
-	}
-	_ = pd.ws.Close()
-	pd.closeGateway("phone_closed")
-}
-
-func (pd *phoneDial) closeGateway(reason string) {
-	pd.bridgeMu.Lock()
-	gw := pd.gw
-	pd.gw = nil
-	done := pd.gwDone
-	pd.bridgeMu.Unlock()
-	if gw != nil {
-		_ = gw.Close()
-	}
-	if done != nil {
-		<-done
-	}
-	_ = reason
-}
-
-func (pd *phoneDial) relayToGateway(data []byte) {
-	gw, err := pd.gateway()
-	if err != nil {
-		return
-	}
-	_ = gw.SetWriteDeadline(time.Now().Add(writeWait))
-	if err := gw.WriteMessage(websocket.TextMessage, data); err != nil {
-		pd.closeGateway("gateway_write_failed")
-	}
-}
-
-func (pd *phoneDial) gateway() (*websocket.Conn, error) {
-	pd.bridgeMu.Lock()
-	gw := pd.gw
-	pd.bridgeMu.Unlock()
-	if gw != nil {
-		return gw, nil
-	}
-	if pd.dialBridge == nil {
-		return nil, fmt.Errorf("relay: 网关拨号回调未配置")
-	}
-	newGw, err := pd.dialBridge()
-	if err != nil {
-		return nil, err
-	}
-	done := make(chan struct{})
-	pd.bridgeMu.Lock()
-	if pd.gw != nil {
-		pd.bridgeMu.Unlock()
-		_ = newGw.Close()
-		return pd.gw, nil
-	}
-	pd.gw = newGw
-	pd.gwDone = done
-	pd.bridgeMu.Unlock()
-	go pd.pumpGatewayToRelay(newGw, done)
-	return newGw, nil
-}
-
-func (pd *phoneDial) pumpGatewayToRelay(gw *websocket.Conn, done chan struct{}) {
-	defer close(done)
-	for {
-		msgType, data, err := gw.ReadMessage()
-		if err != nil {
-			pd.closeGateway("gateway_read_failed")
-			return
-		}
-		if msgType != websocket.TextMessage || len(data) == 0 {
-			continue
-		}
-		select {
-		case <-pd.done:
-			return
-		default:
-		}
-		select {
-		case pd.send <- outMsg{typ: websocket.BinaryMessage, data: data}:
-		default:
-		}
-	}
-}
-
-func dialRelay(url, token, device string, log relayLogger, gwDial, bridgeDial func() (*websocket.Conn, error)) (*upConn, error) {
+func dialRelay(url, token, device string, log relayLogger, gwDial func() (*websocket.Conn, error)) (*upConn, error) {
 	if token == "" {
 		return nil, fmt.Errorf("未登录市场账号，不上行中继")
 	}
@@ -415,7 +146,7 @@ func dialRelay(url, token, device string, log relayLogger, gwDial, bridgeDial fu
 	if err != nil {
 		return nil, err
 	}
-	c := &upConn{ws: ws, send: make(chan outMsg, sendBufSize), done: make(chan struct{}), log: log, dialGateway: gwDial, dialBridge: bridgeDial}
+	c := &upConn{ws: ws, send: make(chan outMsg, sendBufSize), done: make(chan struct{}), log: log, dialGateway: gwDial}
 	authMsg := clientMsg{Type: msgAuth, Token: token, Role: RoleDaemon, Device: device}
 	data, _ := json.Marshal(authMsg)
 	_ = ws.SetWriteDeadline(time.Now().Add(writeWait))
@@ -435,9 +166,6 @@ type upConn struct {
 	log  relayLogger
 	// dialGateway 回调 svc 层自拨本机网关并完成握手，由配置注入。
 	dialGateway func() (*websocket.Conn, error)
-	// dialBridge 主动呼入（desktop→desktop）建桥回调，svc 层注入；与
-	// dialGateway 同为拨号本机网关，语义一致，仅拆分便于区分两条会话来源。
-	dialBridge func() (*websocket.Conn, error)
 
 	bridgeMu sync.Mutex
 	gw       *websocket.Conn
@@ -598,13 +326,10 @@ func (c *upConn) gateway() (*websocket.Conn, error) {
 	if gw != nil {
 		return gw, nil
 	}
-	if c.dialGateway == nil && c.dialBridge == nil {
+	if c.dialGateway == nil {
 		return nil, fmt.Errorf("relay: 网关拨号回调未配置")
 	}
 	dial := c.dialGateway
-	if dial == nil {
-		dial = c.dialBridge
-	}
 
 	newGw, err := dial()
 	if err != nil {

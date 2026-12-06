@@ -109,9 +109,6 @@ func (r *RPCHandlerRegistry) handlers() map[string]gateway.MethodHandler {
 		"market.account.logout":              r.daemon.handleMarketAccountLogout,
 		"market.account.profile.set":         r.daemon.handleMarketAccountProfileSet,
 		"market.account.devices":             r.daemon.handleMarketAccountDevices,
-		"market.account.hub_info":            r.daemon.handleMarketHubInfo,
-		"market.account.hub_dial":            r.daemon.handleMarketHubDial,
-		"market.account.hub_hangup":          r.daemon.handleMarketHubHangup,
 		"market.account.identity.link":       r.daemon.handleMarketIdentityLink,
 		"market.account.identity.status":     r.daemon.handleMarketIdentityStatus,
 		"market.account.identity.unlink":     r.daemon.handleMarketIdentityUnlink,
@@ -320,9 +317,6 @@ var managerMethods = map[string]bool{
 	"provider.create": true,
 	"provider.update": true,
 	"provider.delete": true,
-	// 云端中继编排：拨号与会话回收由本机 daemon 代为执行，仅本机工作台可发起
-	"market.account.hub_dial":   true,
-	"market.account.hub_hangup": true,
 }
 
 func (r *RPCHandlerRegistry) RegisterAll(gw *gateway.Server) {

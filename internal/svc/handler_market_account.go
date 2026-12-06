@@ -95,7 +95,7 @@ func (d *Daemon) finishMarketBind(authToken string) (user *bundle.MarketUser, mi
 		return nil, 0, fmt.Errorf("令牌校验失败：%w", err)
 	}
 	deviceName, platform := core.MarketDeviceMeta()
-	migrated, err = d.app.Market().Bind(deviceName, platform)
+	migrated, err = d.app.Market().Bind(deviceName, platform, d.lanAddr())
 	if err != nil {
 		return nil, 0, fmt.Errorf("设备绑定失败：%w", err)
 	}
@@ -282,6 +282,7 @@ func (d *Daemon) handleMarketAccountDevices(_ context.Context, _ json.RawMessage
 			"bound_at":     dev.BoundAt,
 			"last_seen_at": dev.LastSeenAt,
 			"online":       dev.Online,
+			"lan_addr":     dev.LanAddr,
 			"is_current":   dev.ClientID == current,
 		})
 	}
@@ -327,61 +328,6 @@ func (d *Daemon) handleMarketUploadAvatar(_ context.Context, params json.RawMess
 	}
 	d.logger.Info("市场头像上传完成", "avatar_url", avatarURL)
 	return map[string]any{"avatar_url": avatarURL}, nil
-}
-
-// handleMarketHubInfo 返回桌面端经账号 Hub 呼入其他设备所需的寻址依据：
-// Hub WebSocket 端点（由市场源 base 推导，与 daemon 上行注册同一地址）。
-// 访问令牌不下发渲染层——Hub 拨号鉴权由本机 daemon 侧代为发起（同上行注册），
-// 前端只负责选目标设备与展示在线态。
-func (d *Daemon) handleMarketHubInfo(_ context.Context, _ json.RawMessage) (any, error) {
-	hubURL := d.app.Config().RelayHubURL
-	if hubURL == "" {
-		// base 口径与上行注册、市场客户端同源：换源 active base 优先，空跟随引导基址，
-		// 再空回落官方默认源；缺回落时默认官方源下此处恒返回「未取得 Hub 地址」。
-		hubURL = deriveRelayHubURL(d.app.Config().MarketActiveBase, d.app.Config().MarketAPIBase, bundle.DefaultMarketBase)
-	}
-	if hubURL == "" {
-		return nil, fmt.Errorf("未取得 Hub 地址")
-	}
-	return map[string]any{
-		"hub_url": hubURL,
-		"online":  d.app.MarketAuthToken() != "",
-	}, nil
-}
-
-// handleMarketHubDial 桌面端经账号 Hub 呼入同账号下的另一台设备：本机 daemon
-// 代为外连 Hub（令牌不进渲染层），登记 phone 角色并按目标设备名寻址；
-// 对端在线即建立一对一会话，二进制业务帧由既有桥接通道回拨本机网关。
-// 成功返回 {session: true}；目标离线/鉴权失败由 daemon 返回人话错误。
-func (d *Daemon) handleMarketHubDial(_ context.Context, params json.RawMessage) (any, error) {
-	var p struct {
-		Target string `json:"target"`
-	}
-	if err := unmarshalParams(params, &p); err != nil {
-		return nil, err
-	}
-	p.Target = strings.TrimSpace(p.Target)
-	if p.Target == "" {
-		return nil, fmt.Errorf("缺少目标设备")
-	}
-	if d.relayMgr == nil {
-		return nil, fmt.Errorf("云端连接尚未就绪，请稍后重试")
-	}
-	if d.app.MarketAuthToken() == "" {
-		return nil, fmt.Errorf("请先登录 MindX 账号，再连接其他设备")
-	}
-	if err := d.relayMgr.DialPhone(p.Target); err != nil {
-		return nil, err
-	}
-	return map[string]any{"session": true}, nil
-}
-
-// handleMarketHubHangup 结束当前桌面端呼入会话（切回本机/断开远程时调用）。
-func (d *Daemon) handleMarketHubHangup(_ context.Context, _ json.RawMessage) (any, error) {
-	if d.relayMgr != nil {
-		d.relayMgr.HangupPhone()
-	}
-	return map[string]any{"hung_up": true}, nil
 }
 
 // handleMarketAccountGet 账号状态查询（MindX 账号 Sheet / 设置账户页的渲染依据）：

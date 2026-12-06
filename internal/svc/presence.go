@@ -2,6 +2,8 @@ package svc
 
 import (
 	"context"
+	"net"
+	"strconv"
 	"time"
 
 	"github.com/DotNetAge/mindx/internal/core"
@@ -35,13 +37,24 @@ func (d *Daemon) startPresenceLoop(ctx context.Context) {
 	}()
 }
 
+// lanAddr 拼装本机私网可达地址 ip:port（桌面同网段直连用）。
+// 探不到私网 IP 或监听端口时返回空串——对端据此判定不可直连，不兜底跨网段通路。
+func (d *Daemon) lanAddr() string {
+	ip := detectLANIP()
+	port := d.daemonPort()
+	if ip == "" || port == 0 {
+		return ""
+	}
+	return net.JoinHostPort(ip, strconv.Itoa(port))
+}
+
 // presenceOnce 一轮活跃上报：取本机设备元数据，提交到市场服务端刷新 last_seen_at。
 func (d *Daemon) presenceOnce() {
 	if d.app == nil || d.app.MarketAuthToken() == "" {
 		return
 	}
 	deviceName, platform := core.MarketDeviceMeta()
-	if err := d.app.Market().Presence(deviceName, platform); err != nil {
+	if err := d.app.Market().Presence(deviceName, platform, d.lanAddr()); err != nil {
 		if d.logger != nil {
 			d.logger.Debug("presence: 活跃时间上报失败，下轮重试", "error", err.Error())
 		}

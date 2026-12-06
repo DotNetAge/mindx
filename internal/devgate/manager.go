@@ -72,11 +72,11 @@ type Store interface {
 	Set(key, value string) error
 }
 
-// 设备接入来源（TrustSource）：弹窗批准 / 配对码 / 同账号互信（设备列表标注用）
+// 设备接入来源（TrustSource）：弹窗批准 / 配对码 / 同账号来源（设备列表标注用）
 const (
 	TrustPopup    = "popup"    // 主人弹窗批准（旧记录缺省）
 	TrustPairCode = "paircode" // headless 配对码首连
-	TrustAccount  = "account"  // 同账号互信（跨端连接第二步，免弹窗）
+	TrustAccount  = "account"  // 弹窗批准时标注：接入方来自同一账号（不跳过审批）
 )
 
 // Device 已授权接入的设备（token 长期有效，重连免配对）。
@@ -91,10 +91,10 @@ type Device struct {
 	ApprovedAt  time.Time `json:"approved_at"`
 }
 
-// AccountTrust 连接方出示的同账号互信凭据（跨端连接第二步的同账号互信路径）：
+// AccountTrust 连接方出示的同账号互信凭据（跨端身份佐证）：
 // nonce 由社区服务端签发（绑定连接方登记设备身份与账号），握手层凭被连方自己的
-// AuthToken 向服务端核验通过后才传到这里——同账号判定与设备身份核对都在
-// 握手层完成，管理器只负责「已核实即免弹窗登记」。作用域仍为 ask。
+// AuthToken 向服务端核验通过后才传到这里。核验一致只用于弹窗标注「同账号设备」，
+// 不跳过审批；批准动作仍须主人在弹窗确认。作用域仍为 ask。
 type AccountTrust struct {
 	Nonce    string `json:"nonce"`
 	ClientID string `json:"client_id"`
@@ -107,6 +107,10 @@ type PairRequest struct {
 	Name      string    `json:"name"`
 	Platform  string    `json:"platform"`
 	CreatedAt time.Time `json:"created_at"`
+
+	// TrustAccount 连接方出示并核验通过的同账号互信凭据：仅用于弹窗标注
+	// 「来自同账号的另一台设备」作为身份佐证，不跳过审批——批准动作仍须主人在弹窗确认。
+	TrustAccount bool `json:"trust_account,omitempty"`
 
 	status    string    // pending | approved | denied（不序列化）
 	decidedAt time.Time // 批准/拒绝时刻，用于 TTL 判定
@@ -271,9 +275,8 @@ func (m *Manager) SetAllowed(allowed bool) error {
 }
 
 // Handshake 处理设备接入握手（RPC 注册层唯一对外开口）：
-// 本机令牌 → 直通；已授权 token → 免配对；同账号互信凭据 → 免弹窗登记；
-// 配对码 → 一次性消费视同批准；待批准请求 → 轮询推进；其余 → 登记请求并
-// 广播桌面端弹窗。
+// 本机令牌 → 直通；已授权 token → 免配对；配对码 → 一次性消费视同批准；
+// 同账号凭据 → 仅弹窗标注身份，不跳过审批；其余 → 登记请求并广播桌面端弹窗。
 func (m *Manager) Handshake(clientID, deviceID, name, platform, token, pairCode string, trust *AccountTrust) HandshakeResult {
 	if clientID == "" {
 		return HandshakeResult{Status: "denied"}
@@ -310,28 +313,6 @@ func (m *Manager) Handshake(clientID, deviceID, name, platform, token, pairCode 
 		}
 	}
 
-	// 同账号互信（跨端连接第二步）：凭据已由握手层向社区服务端
-	// 核验通过（同账号 + 设备身份一致），免弹窗直接登记签发长期令牌。
-	// 作用域仍为 ask：远程设备永不开放本机级全权。
-	if trust != nil {
-		dev := Device{
-			ID:          deviceID,
-			Name:        name,
-			Platform:    platform,
-			Token:       newToken(),
-			Scope:       ScopeAsk,
-			TrustSource: TrustAccount,
-			ApprovedAt:  time.Now(),
-		}
-		m.devices[deviceID] = dev
-		if err := m.persistLocked(); err != nil {
-			return HandshakeResult{Status: "denied", Message: "保存设备记录失败"}
-		}
-		m.sessions[clientID] = deviceID
-		m.notifyDevicesChanged()
-		return HandshakeResult{Status: "paired", Token: dev.Token}
-	}
-
 	// 配对码路径（headless 主机与云服务器首连）：码有效即视同批准，
 	// 一次性消费并按弹窗批准同款逻辑签发长期 token
 	if pairCode != "" {
@@ -366,23 +347,25 @@ func (m *Manager) Handshake(clientID, deviceID, name, platform, token, pairCode 
 
 	// 新建待审批请求并广播桌面端弹窗
 	req := &PairRequest{
-		RequestID: newRequestID(),
-		DeviceID:  deviceID,
-		Name:      name,
-		Platform:  platform,
-		CreatedAt: time.Now(),
-		status:    reqPending,
+		RequestID:    newRequestID(),
+		DeviceID:     deviceID,
+		Name:         name,
+		Platform:     platform,
+		CreatedAt:    time.Now(),
+		TrustAccount: trust != nil,
+		status:       reqPending,
 	}
 	m.requests[req.RequestID] = req
 	m.notify("devgate.pair_request", map[string]any{
 		"type":  "devgate.pair_request",
 		"title": "设备接入请求",
 		"data": map[string]any{
-			"request_id": req.RequestID,
-			"device_id":  req.DeviceID,
-			"name":       req.Name,
-			"platform":   req.Platform,
-			"created_at": req.CreatedAt,
+			"request_id":    req.RequestID,
+			"device_id":     req.DeviceID,
+			"name":          req.Name,
+			"platform":      req.Platform,
+			"created_at":    req.CreatedAt,
+			"trust_account": req.TrustAccount,
 		},
 	})
 	return HandshakeResult{Status: "pending", RequestID: req.RequestID}
@@ -399,13 +382,18 @@ func (m *Manager) Approve(requestID string) error {
 	}
 	req.status = reqApproved
 	req.decidedAt = time.Now()
+	// 同账号只作接入来源标注；批准动作本身来自弹窗，来源不因互信凭据自动成立。
+	trustSource := TrustPopup
+	if req.TrustAccount {
+		trustSource = TrustAccount
+	}
 	m.devices[req.DeviceID] = Device{
 		ID:          req.DeviceID,
 		Name:        req.Name,
 		Platform:    req.Platform,
 		Token:       newToken(),
 		Scope:       ScopeAsk,
-		TrustSource: TrustPopup,
+		TrustSource: trustSource,
 		ApprovedAt:  time.Now(),
 	}
 	if err := m.persistLocked(); err != nil {
