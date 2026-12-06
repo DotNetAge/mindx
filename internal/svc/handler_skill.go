@@ -31,6 +31,8 @@ type projectSkillEntry struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	RootDir     string `json:"root_dir,omitempty"`
+	// Metadata frontmatter 原始键值（name_zh 等展示字段；界面中文名取自此处）。
+	Metadata map[string]any `json:"metadata,omitempty"`
 }
 
 // handleSkillList 列举技能库。作用域由参数决定（PR-PROMPTS 三级库）：
@@ -54,6 +56,7 @@ func (d *Daemon) handleSkillList(_ context.Context, params json.RawMessage) (any
 				Name:        sk.Name,
 				Description: sk.Description,
 				RootDir:     sk.RootDir,
+				Metadata:    skillstore.LoadSkillMetadata(sk.RootDir),
 			})
 		}
 		if len(errs) > 0 {
