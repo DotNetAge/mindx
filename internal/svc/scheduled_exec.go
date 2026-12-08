@@ -160,7 +160,7 @@ func (d *Daemon) runScheduledJob(info scheduler.JobLifecycleInfo) {
 
 	// 后台执行链与收割回灌共用 runBackgroundTurn（广播版事件链、串行队列、
 	// 虚拟客户端取消登记）；调度任务按本轮结果回写任务状态。
-	d.runBackgroundTurn(entry.SessionID, entry.Agent, entry.Content, entry.Content, scheduledCancelClientID, func(err error) {
+	d.runBackgroundTurn(entry.SessionID, entry.Agent, entry.Content, entry.Content, scheduledCancelClientID, "", func(err error) {
 		// 终态回写：取消按 missed，其余失败按 failed，成功按 success；
 		// ReportResult 内部广播 completed/failed/missed，前端日历据此刷新。
 		d.scheduler.ReportResult(info.EntryID, info.RunID, err)
@@ -182,7 +182,7 @@ func (d *Daemon) runScheduledJob(info scheduler.JobLifecycleInfo) {
 // question 是注入 AskBuilder 的用户提问；hint 仅用于计量埋点与轮次日志
 // （续跑场景 question 为空、hint 取上一条用户原文）。reuseHistory 开启续跑
 // 模式：不向会话追加新消息，直接以当前窗口驱动循环（失败重试语义）。
-func (d *Daemon) runBackgroundTurn(sid, agentName, question, hint, virtualClientID string, onDone func(error), reuseHistory bool) {
+func (d *Daemon) runBackgroundTurn(sid, agentName, question, hint, virtualClientID, source string, onDone func(error), reuseHistory bool) {
 	rt, err := d.app.ResolveRuntime(agentName)
 	if err != nil {
 		d.logger.Error("background turn: resolve runtime failed", err,
@@ -291,6 +291,7 @@ func (d *Daemon) runBackgroundTurn(sid, agentName, question, hint, virtualClient
 		if reuseHistory {
 			builder = builder.ReuseHistory()
 		}
+		builder = builder.WithSource(source)
 		builder = d.withMetricHook(builder, sid, agentName, getSubSessionID, hint, false).
 			OnEvent(func(ev events.ReactEvent) {
 				// Compact 事件广播：与 defaultHandler 同款（MicroCompact 已拆除）。

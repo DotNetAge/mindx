@@ -368,7 +368,7 @@ func (d *Daemon) traceReworkToPriorSessions(store *metric.FileMetricStore, targe
 
 // systemTaskHintPrefixes 是系统注入文本的前缀。这些轮次没有用户消息，
 // task_hint 落的是框架自己生成的提示，不代表用户任务意图。
-var systemTaskHintPrefixes = []string{"[系统收割]", "[系统", "[收割]"}
+var systemTaskHintPrefixes = []string{"[系统收割]", "[系统", "[收割]", "[结果收集]"}
 
 // isSystemTaskHint 判断任务名是否为系统生成文本。
 // 用途：把系统文本排除出返工回溯的匹配域（见 traceReworkToPriorSessions）。

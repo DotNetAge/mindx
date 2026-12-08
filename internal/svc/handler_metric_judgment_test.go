@@ -329,6 +329,7 @@ func TestIsSystemTaskHint(t *testing.T) {
 		want bool
 	}{
 		{"[系统收割] 以下子任务已结算（或达到各自收割时长上限）……", true},
+		{"[结果收集] 收集结果多次自动送达失败，已停止本轮自动送达", true},
 		{"[系统] 定时任务触发", true},
 		{"", true},
 		{"   ", true},

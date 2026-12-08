@@ -79,7 +79,7 @@ func (d *Daemon) handleSessionRetryLast(_ context.Context, params json.RawMessag
 	d.logger.Info("retry last turn: resume on existing context",
 		"session_id", p.SessionID, "agent", agentName)
 
-	d.runBackgroundTurn(p.SessionID, agentName, "", hint, retryCancelClientID, func(error) {}, true)
+	d.runBackgroundTurn(p.SessionID, agentName, "", hint, retryCancelClientID, "", func(error) {}, true)
 
 	return map[string]any{
 		"session_id": p.SessionID,

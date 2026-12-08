@@ -26,7 +26,7 @@ require (
 require (
 	github.com/DotNetAge/goagent v0.1.8
 	github.com/DotNetAge/gochat v0.2.20
-	github.com/DotNetAge/goharness v0.2.89
+	github.com/DotNetAge/goharness v0.2.90
 	github.com/DotNetAge/gort v0.1.12
 	github.com/creack/pty v1.1.24
 	github.com/grandcat/zeroconf v1.0.0
