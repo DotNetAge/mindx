@@ -756,6 +756,14 @@ func (m *Manager) notify(targets []string, method string, params any) {
 	}
 }
 
+// LocalClientIDs 本机直通连接的客户端标识快照（通知定向下发用）。
+// 本机界面、CLI 与桥都以本机令牌握手，只有它们该看到「谁在接入这台机器」。
+func (m *Manager) LocalClientIDs() []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.localClientIDsLocked()
+}
+
 // localClientIDsLocked 本机直通连接的客户端标识（调用方持锁）。
 //
 // 本机界面、CLI 与桥都以本机令牌握手，会话表里登记为 localDeviceID；

@@ -34,8 +34,19 @@ func (d *Daemon) initChannelManager() {
 		Certs:  core.NewCredentialStore(d.app.Settings().UserPreferences()),
 		Logger: d.logger,
 		Notify: func(method string, params any) {
-			if d.gw != nil {
+			if d.gw == nil {
+				return
+			}
+			// 手机配对通知含「谁在请求接入」与随后的大号短码，只投本机直通连接：
+			// 广播会让已接入本机的其他 Mac 看到别人的配对请求与短码
+			if d.devGate == nil {
 				d.gw.BroadcastNotification(method, params)
+				return
+			}
+			for _, clientID := range d.devGate.LocalClientIDs() {
+				if err := d.gw.Notify(clientID, method, params); err != nil {
+					d.logger.Debug("channel: 通知下发给本机客户端失败", "client", clientID, "method", method, "error", err.Error())
+				}
 			}
 		},
 		GatewayDial: d.dialGatewayForBridge,
