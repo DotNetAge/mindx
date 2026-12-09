@@ -275,6 +275,7 @@ var openMethods = map[string]bool{
 // 技能驱动）对远程设备（作用域 ask）开放。
 var managerMethods = map[string]bool{
 	// 设备管理：接入名单与配对只有本机主人能改
+	"device.status":       true, // 接入名单（含已授权设备名）只属于本机主人，不外泄给接入方
 	"device.allow.set":    true,
 	"device.approve":      true,
 	"device.deny":         true,
