@@ -31,6 +31,10 @@ type projectSkillEntry struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	RootDir     string `json:"root_dir,omitempty"`
+	// HasNotes 标记该技能（项目副本或全局库同名副本）存在进化复盘记录。
+	HasNotes bool `json:"has_notes"`
+	// NotesDir 实际存在记录的 notes 目录绝对路径（项目副本优先，全局兜底）；无记录为空。
+	NotesDir string `json:"notes_dir,omitempty"`
 	// Metadata frontmatter 原始键值（name_zh 等展示字段；界面中文名取自此处）。
 	Metadata map[string]any `json:"metadata,omitempty"`
 }
@@ -52,10 +56,18 @@ func (d *Daemon) handleSkillList(_ context.Context, params json.RawMessage) (any
 		reg, errs := skills.DiscoverProject(p.ProjectDir)
 		result := make([]projectSkillEntry, 0, len(reg.List()))
 		for _, sk := range reg.List() {
+			notesDir := skillstore.NotesDirWithRecord(sk.RootDir)
+			if notesDir == "" {
+				if globalSk, gErr := skills.Global().GetSkill(sk.Name); gErr == nil {
+					notesDir = skillstore.NotesDirWithRecord(globalSk.RootDir)
+				}
+			}
 			result = append(result, projectSkillEntry{
 				Name:        sk.Name,
 				Description: sk.Description,
 				RootDir:     sk.RootDir,
+				HasNotes:    notesDir != "",
+				NotesDir:    notesDir,
 				Metadata:    skillstore.LoadSkillMetadata(sk.RootDir),
 			})
 		}

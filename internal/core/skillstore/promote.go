@@ -59,6 +59,28 @@ func (s *Store) ProjectSkillDir(projectDir string) string {
 	return filepath.Join(projectDir, ".agents", "skills")
 }
 
+// notesDirName 是技能进化复盘记录的固定子目录名。
+const notesDirName = "notes"
+
+// NotesDirWithRecord 返回存在复盘记录文件的 notes 目录；目录不存在、
+// 不可读或其中只有子目录时返回空串。记录判定：notes 下至少一个普通文件。
+func NotesDirWithRecord(skillDir string) string {
+	if strings.TrimSpace(skillDir) == "" {
+		return ""
+	}
+	notesDir := filepath.Join(skillDir, notesDirName)
+	entries, err := os.ReadDir(notesDir)
+	if err != nil {
+		return ""
+	}
+	for _, e := range entries {
+		if !e.IsDir() {
+			return notesDir
+		}
+	}
+	return ""
+}
+
 // DiscoverProject 扫描项目级技能库（发现式：仅扫描装载，不写入任何内存注册表）。
 // 目录不存在视为空库（不报错）；单技能装载失败跳过并汇入错误汇总。
 func (s *Store) DiscoverProject(projectDir string) (*Registry, []error) {

@@ -127,6 +127,80 @@ func TestSkillPromoteRPC(t *testing.T) {
 	}
 }
 
+// TestSkillProjectHasNotes 验收：项目级清单按 notes 履历判定「已进化」，
+// 项目副本无记录时回退全局同名副本；NotesDir 带回实际命中的 notes 目录。
+func TestSkillProjectHasNotes(t *testing.T) {
+	d, cleanup := newTestDaemon(t)
+	defer cleanup()
+
+	projectDir := t.TempDir()
+	mustWriteProjectSkill(t, projectDir, "with-local-notes", "本地有履历")
+	mustWriteProjectSkill(t, projectDir, "no-notes", "本地无履历")
+	mustWriteProjectSkill(t, projectDir, "global-notes", "全局有履历")
+
+	// 本地 notes：with-local-notes 项目副本
+	mustWriteNotes(t, filepath.Join(projectDir, ".agents", "skills", "with-local-notes"), "2026-12-06-x.md")
+	// 全局副本 notes：global-notes 项目副本留空，履历写到全局库；全局技能需
+	// 先落 SKILL.md 并 ReloadGlobal 收录注册表，否则 GetSkill 检索不到兜底。
+	globalDir := d.app.Skills().GlobalDir()
+	globalSkillDir := filepath.Join(globalDir, "global-notes")
+	if err := os.MkdirAll(globalSkillDir, 0755); err != nil {
+		t.Fatalf("创建全局技能目录失败: %v", err)
+	}
+	_ = os.WriteFile(filepath.Join(globalSkillDir, "SKILL.md"),
+		[]byte("---\nname: global-notes\ndescription: 全局有履历\n---\n\n全局技能正文\n"), 0644)
+	mustWriteNotes(t, globalSkillDir, "2026-12-06-y.md")
+	if err := d.app.Skills().ReloadGlobal(); err != nil {
+		t.Fatalf("重载全局库失败: %v", err)
+	}
+
+	raw, err := d.handleSkillList(context.Background(), mustJSON(t, rpc.SkillListParams{
+		ProjectDir: projectDir,
+	}))
+	if err != nil {
+		t.Fatalf("skill.list 失败: %v", err)
+	}
+	m, _ := raw.(map[string]any)
+	entries, _ := m["skills"].([]projectSkillEntry)
+	byName := make(map[string]projectSkillEntry, len(entries))
+	for _, e := range entries {
+		byName[e.Name] = e
+	}
+
+	local := byName["with-local-notes"]
+	if !local.HasNotes || local.NotesDir == "" {
+		t.Fatalf("本地有 notes 应判 HasNotes=true, 实际 %+v", local)
+	}
+	if !strings.Contains(local.NotesDir, ".agents") {
+		t.Fatalf("本地命中 NotesDir 应在项目目录, 实际: %s", local.NotesDir)
+	}
+
+	missing := byName["no-notes"]
+	if missing.HasNotes || missing.NotesDir != "" {
+		t.Fatalf("无 notes 应判 HasNotes=false, 实际 %+v", missing)
+	}
+
+	global := byName["global-notes"]
+	if !global.HasNotes || global.NotesDir == "" {
+		t.Fatalf("全局有 notes 应判 HasNotes=true, 实际 %+v", global)
+	}
+	if strings.Contains(global.NotesDir, ".agents") {
+		t.Fatalf("全局兜底 NotesDir 不应在项目目录, 实际: %s", global.NotesDir)
+	}
+}
+
+// mustWriteNotes 在技能目录下建 notes/ 并写入一条记录文件。
+func mustWriteNotes(t *testing.T, skillDir, filename string) {
+	t.Helper()
+	notesDir := filepath.Join(skillDir, "notes")
+	if err := os.MkdirAll(notesDir, 0755); err != nil {
+		t.Fatalf("创建 notes 目录失败: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(notesDir, filename), []byte("## 履历\n"), 0644); err != nil {
+		t.Fatalf("写入 notes 记录失败: %v", err)
+	}
+}
+
 // extractProjectSkillList 从 skill.list 项目级返回中提取技能条目列表。
 func extractProjectSkillList(t *testing.T, raw any) []map[string]any {
 	t.Helper()
