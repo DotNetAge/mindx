@@ -33,9 +33,15 @@ func (d *Daemon) initDeviceGate() error {
 		Store:      d.oauthCredStore, // 同一凭据存储（core.CredentialStore）
 		LocalToken: d.loadOrCreateDaemonToken,
 		Logger:     d.logger,
-		Notify: func(method string, params any) {
-			if d.gw != nil {
-				d.gw.BroadcastNotification(method, params)
+		Notify: func(method string, params any, targets []string) {
+			if d.gw == nil {
+				return
+			}
+			for _, clientID := range targets {
+				if err := d.gw.Notify(clientID, method, params); err != nil {
+					// 连接刚断开属常态：通知是可重取的界面态，不重试不升级日志级别
+					d.logger.Debug("devgate: 通知投递失败", "client", clientID, "method", method, "error", err.Error())
+				}
 			}
 		},
 		// 吊销即断连：设备被解除/拉黑或总闸关闭时，强制关闭其在线连接

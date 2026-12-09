@@ -447,3 +447,58 @@ func TestHandshakeAccountTrustRespectsGates(t *testing.T) {
 		t.Fatalf("总闸关闭时互信应 closed，得到 %+v", res)
 	}
 }
+
+// TestNotifyTargetsLocalClientsOnly 接入弹窗与设备名单只投本机直通连接：
+// 申请接入的外接设备自己不得收到「有人要接入」的通知，否则「我连别人」
+// 会在自己的界面上先弹一次同意，并把批准动作发回被连方。
+func TestNotifyTargetsLocalClientsOnly(t *testing.T) {
+	type delivery struct {
+		method  string
+		targets []string
+	}
+	var got []delivery
+	mgr, err := NewManager(Config{
+		Store:      newMemStore(),
+		LocalToken: func() (string, error) { return "local-secret", nil },
+		Logger:     goharnesslogging.NewNopLogger(),
+		Notify: func(method string, _ any, targets []string) {
+			got = append(got, delivery{method: method, targets: append([]string(nil), targets...)})
+		},
+	})
+	if err != nil {
+		t.Fatalf("创建管理器失败: %v", err)
+	}
+
+	// 本机界面以本机令牌直通，登记为本机连接
+	if res := mgr.Handshake("ui-conn", "dev-local", "本机界面", "macos", "local-secret", "", nil); res.Status != "paired" {
+		t.Fatalf("本机令牌应直通，得到 %+v", res)
+	}
+	// 外接设备申请接入：生成待审批请求
+	res := mgr.Handshake("peer-conn", "dev-peer", "另一台 Mac", "macos", "", "", nil)
+	if res.Status != "pending" {
+		t.Fatalf("首连应 pending，得到 %+v", res)
+	}
+
+	targetsOf := func(method string) []string {
+		var out []string
+		for _, d := range got {
+			if d.method == method {
+				out = append(out, d.targets...)
+			}
+		}
+		return out
+	}
+	pairTargets := targetsOf("devgate.pair_request")
+	if len(pairTargets) != 1 || pairTargets[0] != "ui-conn" {
+		t.Fatalf("接入请求应只投本机连接 [ui-conn]，得到 %v", pairTargets)
+	}
+
+	// 批准后的设备名单变更同样只投本机连接
+	if err := mgr.Approve(res.RequestID); err != nil {
+		t.Fatalf("批准失败: %v", err)
+	}
+	changedTargets := targetsOf("devgate.devices_changed")
+	if len(changedTargets) != 1 || changedTargets[0] != "ui-conn" {
+		t.Fatalf("设备名单变更应只投本机连接 [ui-conn]，得到 %v", changedTargets)
+	}
+}

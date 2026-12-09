@@ -33,7 +33,7 @@ func swapDeviceGateWithMemStore(t *testing.T, d *Daemon) {
 		Store:      newMemCredStore(),
 		LocalToken: d.loadOrCreateDaemonToken,
 		Logger:     d.logger,
-		Notify:     func(string, any) {},
+		Notify:     func(string, any, []string) {},
 		Disconnect: func(string) {},
 	})
 	if err != nil {

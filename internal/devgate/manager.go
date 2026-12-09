@@ -143,8 +143,11 @@ type Config struct {
 	LocalToken func() (string, error)
 	// Logger 日志（必填）
 	Logger logging.Logger
-	// Notify 经网关广播通知桌面端（接入请求弹窗依赖）
-	Notify func(method string, params any)
+	// Notify 经网关把通知投递给指定的桌面端连接（接入请求弹窗依赖）。
+	// targets 为本机直通连接的客户端标识：接入审批与设备名单只属于本机主人，
+	// 外接设备的连接（含正在申请接入的那一台）不在投递范围内——否则申请方
+	// 会连同被连方一起收到「有人要接入」的弹窗，并把同意/拒绝发回被连方。
+	Notify func(method string, params any, targets []string)
 	// Disconnect 主动断开指定客户端的存活连接（可选）。
 	// 吊销设备/关闭总闸时回调，保证吊销对在线设备即时生效（吊销即断连）；
 	// 回调实现方必须可重入（内部会触发 Unbind），管理器在锁外调用。
@@ -264,12 +267,13 @@ func (m *Manager) SetAllowed(allowed bool) error {
 		}
 	}
 	err := m.persistLocked()
+	localIDs := m.localClientIDsLocked()
 	m.mu.Unlock()
 	for _, clientID := range kicked {
 		m.disconnect(clientID)
 	}
 	if err == nil {
-		m.notifyDevicesChanged()
+		m.notifyDevicesChanged(localIDs)
 	}
 	return err
 }
@@ -345,7 +349,8 @@ func (m *Manager) Handshake(clientID, deviceID, name, platform, token, pairCode 
 		}
 	}
 
-	// 新建待审批请求并广播桌面端弹窗
+	// 新建待审批请求并广播桌面端弹窗（只投本机直通连接：申请方界面不得代
+	// 对方主人做审批，否则「我连别人」会在自己机器上先弹一次同意）
 	req := &PairRequest{
 		RequestID:    newRequestID(),
 		DeviceID:     deviceID,
@@ -356,7 +361,7 @@ func (m *Manager) Handshake(clientID, deviceID, name, platform, token, pairCode 
 		status:       reqPending,
 	}
 	m.requests[req.RequestID] = req
-	m.notify("devgate.pair_request", map[string]any{
+	m.notify(m.localClientIDsLocked(), "devgate.pair_request", map[string]any{
 		"type":  "devgate.pair_request",
 		"title": "设备接入请求",
 		"data": map[string]any{
@@ -399,7 +404,7 @@ func (m *Manager) Approve(requestID string) error {
 	if err := m.persistLocked(); err != nil {
 		return err
 	}
-	m.notifyDevicesChanged()
+	m.notifyDevicesChanged(m.localClientIDsLocked())
 	return nil
 }
 
@@ -436,7 +441,7 @@ func (m *Manager) DenyAndBlock(requestID string) error {
 	if err := m.persistLocked(); err != nil {
 		return err
 	}
-	m.notifyDevicesChanged()
+	m.notifyDevicesChanged(m.localClientIDsLocked())
 	return nil
 }
 
@@ -451,7 +456,7 @@ func (m *Manager) Unblock(deviceID string) error {
 	if err := m.persistLocked(); err != nil {
 		return err
 	}
-	m.notifyDevicesChanged()
+	m.notifyDevicesChanged(m.localClientIDsLocked())
 	return nil
 }
 
@@ -480,7 +485,7 @@ func (m *Manager) Revoke(deviceID string) error {
 	for _, clientID := range kicked {
 		m.disconnect(clientID)
 	}
-	m.notifyDevicesChanged()
+	m.notifyDevicesChanged(m.localClientIDsLocked())
 	return nil
 }
 
@@ -680,7 +685,7 @@ func (m *Manager) consumePairCodeLocked(code, deviceID, name, platform string) (
 	if err := m.persistLocked(); err != nil {
 		return nil, fmt.Errorf("保存设备记录失败: %w", err)
 	}
-	m.notifyDevicesChanged()
+	m.notifyDevicesChanged(m.localClientIDsLocked())
 	return &dev, nil
 }
 
@@ -744,11 +749,25 @@ func (m *Manager) persistLocked() error {
 	return nil
 }
 
-// notify 经网关广播通知桌面端（弹窗与列表刷新依赖）。
-func (m *Manager) notify(method string, params any) {
+// notify 把通知投给指定连接（弹窗与列表刷新依赖）。
+func (m *Manager) notify(targets []string, method string, params any) {
 	if m.cfg.Notify != nil {
-		m.cfg.Notify(method, params)
+		m.cfg.Notify(method, params, targets)
 	}
+}
+
+// localClientIDsLocked 本机直通连接的客户端标识（调用方持锁）。
+//
+// 本机界面、CLI 与桥都以本机令牌握手，会话表里登记为 localDeviceID；
+// 外接设备连接登记的是各自的设备标识，不在此列。
+func (m *Manager) localClientIDsLocked() []string {
+	ids := make([]string, 0, len(m.sessions))
+	for clientID, deviceID := range m.sessions {
+		if deviceID == localDeviceID {
+			ids = append(ids, clientID)
+		}
+	}
+	return ids
 }
 
 // disconnect 主动断开客户端连接（吊销即断连；锁外调用——回调链会经
@@ -759,9 +778,9 @@ func (m *Manager) disconnect(clientID string) {
 	}
 }
 
-// notifyDevicesChanged 广播设备列表变更（桌面端刷新设备分组）。
-func (m *Manager) notifyDevicesChanged() {
-	m.notify("devgate.devices_changed", map[string]any{
+// notifyDevicesChanged 通知本机界面设备列表变更（刷新设备分组）。
+func (m *Manager) notifyDevicesChanged(targets []string) {
+	m.notify(targets, "devgate.devices_changed", map[string]any{
 		"type":  "devgate.devices_changed",
 		"title": "设备列表已更新",
 		"data":  map[string]any{},
