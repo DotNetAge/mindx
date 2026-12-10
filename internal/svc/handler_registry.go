@@ -145,6 +145,7 @@ func (r *RPCHandlerRegistry) handlers() map[string]gateway.MethodHandler {
 		"fs.mv":                              r.daemon.handleFSMv,
 		"fs.reveal":                          r.daemon.handleFSReveal,
 		"fs.stat":                            r.daemon.handleFSStat,
+		"exec.run":                           r.daemon.handleExecRun,
 		"git.clone":                          r.daemon.handleGitClone,
 		"git.commit_message":                 r.daemon.handleCommitMessage,
 		"user.config":                        r.daemon.handleUserConfig,
