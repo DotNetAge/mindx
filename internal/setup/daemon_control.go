@@ -384,6 +384,12 @@ func stopDaemonDirect() error {
 const linuxServiceName = "mindx"
 
 func checkDaemonLinux() (DaemonStatus, error) {
+	if !systemdUserAvailable() {
+		// 无 systemd 环境（典型：未启用 systemd 的 WSL）：服务注册判定通道不存在，
+		// 走 systemctl 必然恒判 NotInstalled，把运行中的 daemon 报成未安装——壳向导门
+		// 因此每次启动重弹、doctor 端口检查误报占用。按进程事实兜底判活。
+		return daemonProcAlive(), nil
+	}
 	cmd := exec.Command("systemctl", "--user", "is-active", linuxServiceName+".service")
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -398,6 +404,50 @@ func checkDaemonLinux() (DaemonStatus, error) {
 		return DaemonRunning, nil
 	}
 	return DaemonStopped, nil
+}
+
+// systemdUserAvailable 判定 systemd 用户会话是否可用：/run/systemd/system 存在
+// 且 systemctl 可寻，二者缺一即视为无 systemd（判定通道不存在，而非服务未安装）。
+func systemdUserAvailable() bool {
+	if _, err := os.Stat("/run/systemd/system"); err != nil {
+		return false
+	}
+	_, err := exec.LookPath("systemctl")
+	return err == nil
+}
+
+// daemonProcAlive 扫描 /proc 按 cmdline 识别 mindx daemon 本体（形如
+// <路径>/mindx daemon）。进程事实比端口探测强：1314 可被任意程序占用，
+// 端口存活不能作为 daemon 判据；无 systemd 环境的运行与否以此为准。
+func daemonProcAlive() DaemonStatus {
+	return daemonProcAliveAt("/proc")
+}
+
+func daemonProcAliveAt(procRoot string) DaemonStatus {
+	entries, err := os.ReadDir(procRoot)
+	if err != nil {
+		return DaemonNotInstalled
+	}
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		name := entry.Name()
+		if name[0] < '0' || name[0] > '9' {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(procRoot, name, "cmdline"))
+		if err != nil || len(data) == 0 {
+			continue
+		}
+		fields := strings.Split(strings.TrimRight(string(data), "\x00"), "\x00")
+		// 二进制名必须整段命中（裸名 mindx 或路径以 /mindx 结尾），防止 xxxmindx 之类后缀误命中
+		isMindxBin := fields[0] == "mindx" || strings.HasSuffix(fields[0], "/mindx")
+		if len(fields) >= 2 && isMindxBin && fields[1] == "daemon" {
+			return DaemonRunning
+		}
+	}
+	return DaemonNotInstalled
 }
 
 func stopDaemonLinux() error {

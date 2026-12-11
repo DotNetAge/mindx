@@ -159,7 +159,9 @@ func (d *Daemon) setTeamHired(params json.RawMessage, hired bool) (any, error) {
 		return nil, fmt.Errorf("未找到团队 %q，请确认名称是否正确", p.Name)
 	}
 
-	teams.SetHired(p.Name, hired)
+	if err := teams.SetHired(p.Name, hired); err != nil {
+		return nil, err
+	}
 
 	// 级联雇佣：团队雇佣状态同步到负责人与成员的智能体雇佣标记。团队会话要求
 	// 负责人已雇佣、成员要能被派工，只翻团队开关会让「雇佣后开聊」必失败。
