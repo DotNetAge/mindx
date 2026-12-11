@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/DotNetAge/mindx/internal/core"
 	"github.com/DotNetAge/mindx/internal/core/teamstore"
 	"github.com/DotNetAge/mindx/pkg/rpc"
 )
@@ -151,16 +152,83 @@ func (d *Daemon) setTeamHired(params json.RawMessage, hired bool) (any, error) {
 	if p.Name == "" {
 		return nil, fmt.Errorf("name is required")
 	}
-	if err := d.app.Teams().SetHired(p.Name, hired); err != nil {
-		return nil, err
+
+	teams := d.app.Teams()
+	team := teams.Get(p.Name)
+	if team == nil {
+		return nil, fmt.Errorf("未找到团队 %q，请确认名称是否正确", p.Name)
 	}
+
+	teams.SetHired(p.Name, hired)
+
+	// 级联雇佣：团队雇佣状态同步到负责人与成员的智能体雇佣标记。团队会话要求
+	// 负责人已雇佣、成员要能被派工，只翻团队开关会让「雇佣后开聊」必失败。
+	// 单个成员级联失败（如未安装）不阻断团队雇佣，只记入跳过清单随结果返回。
+	cascaded, skipped := d.cascadeTeamMembersHired(teams, team, hired)
+
 	action := "hired"
 	if !hired {
 		action = "fired"
 	}
 	return map[string]string{
-		"status":    "ok",
-		"team_name": p.Name,
-		"message":   "team " + action,
+		"status":           "ok",
+		"team_name":        p.Name,
+		"message":          "team " + action,
+		"cascaded_members": strings.Join(cascaded, ","),
+		"skipped_members":  strings.Join(skipped, ","),
 	}, nil
+}
+
+// cascadeTeamMembersHired 把团队雇佣状态级联到负责人与成员的智能体雇佣标记。
+// 雇佣方向全量雇佣；解雇方向跳过仍被其他已雇佣团队引用的成员，避免连带打散
+// 别的团队编制。返回成功级联与跳过的成员名单（负责人在内，按去重后顺序）。
+func (d *Daemon) cascadeTeamMembersHired(teams *teamstore.Store, team *teamstore.Team, hired bool) (cascaded, skipped []string) {
+	agents := d.app.Agents()
+	if agents == nil || team == nil {
+		return nil, nil
+	}
+
+	seen := map[string]bool{}
+	names := make([]string, 0, len(team.Meta.Members)+1)
+	appendName := func(n string) {
+		if n != "" && !seen[n] {
+			seen[n] = true
+			names = append(names, n)
+		}
+	}
+	appendName(team.Meta.Leader)
+	for _, m := range team.Meta.Members {
+		appendName(m)
+	}
+
+	for _, name := range names {
+		if !hired && teamSharedByHiredTeam(teams, team.Meta.Name, name) {
+			skipped = append(skipped, name)
+			continue
+		}
+		if err := core.SetAgentHired(agents, name, hired); err != nil {
+			skipped = append(skipped, name)
+			continue
+		}
+		cascaded = append(cascaded, name)
+	}
+	return cascaded, skipped
+}
+
+// teamSharedByHiredTeam 判断成员是否被本团队之外的已雇佣团队引用（负责人或成员身份）。
+func teamSharedByHiredTeam(teams *teamstore.Store, self, name string) bool {
+	for _, t := range teams.Hired() {
+		if t.Meta.Name == self {
+			continue
+		}
+		if t.Meta.Leader == name {
+			return true
+		}
+		for _, m := range t.Meta.Members {
+			if m == name {
+				return true
+			}
+		}
+	}
+	return false
 }

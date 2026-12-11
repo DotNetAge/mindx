@@ -174,4 +174,68 @@ func TestHandleTeamHireFireAndDelete(t *testing.T) {
 	}
 }
 
+func TestHandleTeamHireCascadesToMembers(t *testing.T) {
+	d := teamTestDaemon(t)
+	ctx := context.Background()
+
+	// 注册成员与跨团队共享成员
+	for _, name := range []string{"member-b", "shared-c"} {
+		if err := d.app.Agents().Save(&agentstore.Agent{Meta: agentstore.AgentMeta{Name: name}}); err != nil {
+			t.Fatalf("save agent %s: %v", name, err)
+		}
+	}
+	// alpha：leader-a + member-b；beta：shared-c 独立团队；gamma：含未安装成员
+	for _, tp := range []rpc.TeamUpdateParams{
+		{Name: "alpha", Leader: strPtr("leader-a"), Members: []string{"leader-a", "member-b"}},
+		{Name: "beta", Leader: strPtr("shared-c"), Members: []string{"shared-c"}},
+		{Name: "gamma", Leader: strPtr("leader-a"), Members: []string{"ghost-x"}},
+	} {
+		if _, err := d.handleTeamUpdate(ctx, mustParams(t, tp)); err != nil {
+			t.Fatalf("create %s: %v", tp.Name, err)
+		}
+	}
+	hired := func(names ...string) map[string]bool {
+		out := map[string]bool{}
+		for _, n := range names {
+			a := d.app.Agents().Get(n)
+			if a == nil {
+				t.Fatalf("agent %s missing", n)
+			}
+			out[n] = a.Meta.Hired
+		}
+		return out
+	}
+
+	// 雇佣 alpha：负责人与成员级联雇佣，beta 不受影响
+	if _, err := d.handleTeamHire(ctx, mustParams(t, rpc.TeamHireParams{Name: "alpha"})); err != nil {
+		t.Fatalf("hire alpha: %v", err)
+	}
+	if got := hired("leader-a", "member-b", "shared-c"); !got["leader-a"] || !got["member-b"] || got["shared-c"] {
+		t.Errorf("after hire alpha = %#v", got)
+	}
+
+	// gamma 含未安装成员：团队雇佣不失败，缺员记入跳过清单
+	result, err := d.handleTeamHire(ctx, mustParams(t, rpc.TeamHireParams{Name: "gamma"}))
+	if err != nil {
+		t.Fatalf("hire gamma: %v", err)
+	}
+	if m := result.(map[string]string); m["skipped_members"] != "ghost-x" {
+		t.Errorf("gamma skipped_members = %q", m["skipped_members"])
+	}
+
+	// 雇佣 beta 后解雇 gamma、alpha：member-b 被解雇，shared-c 因 beta 仍在编
+	// 而保留；leader-a 在两支团队都解雇后不再被任何已雇佣团队引用，随之解雇
+	if _, err := d.handleTeamHire(ctx, mustParams(t, rpc.TeamHireParams{Name: "beta"})); err != nil {
+		t.Fatalf("hire beta: %v", err)
+	}
+	for _, name := range []string{"gamma", "alpha"} {
+		if _, err := d.handleTeamFire(ctx, mustParams(t, rpc.TeamHireParams{Name: name})); err != nil {
+			t.Fatalf("fire %s: %v", name, err)
+		}
+	}
+	if got := hired("leader-a", "member-b", "shared-c"); got["leader-a"] || got["member-b"] || !got["shared-c"] {
+		t.Errorf("after fire gamma+alpha = %#v", got)
+	}
+}
+
 func strPtr(s string) *string { return &s }
