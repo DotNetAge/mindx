@@ -404,3 +404,51 @@ func TestSlashCommandWithArgs(t *testing.T) {
 		t.Errorf("Expected Name='run', got '%s'", slashMsg.Name)
 	}
 }
+
+// TestEnterPrefersExactCommand 同前缀命令同屏时（/agent 与 /agents），
+// 完整敲出的命令名必须优先执行，不能被列表首项顶掉。
+func TestEnterPrefersExactCommand(t *testing.T) {
+	for _, tc := range []struct{ typed, want string }{
+		{"/agent", "agent"},
+		{"/agents", "agents"},
+	} {
+		i := New()
+		i.Commands = []SlashCommand{
+			{Name: "agent", Description: "切换 Agent"},
+			{Name: "agents", Description: "列出所有可用 Agent"},
+		}
+		for _, ch := range tc.typed {
+			i.Update(tea.KeyPressMsg(tea.Key{Text: string(ch), Code: ch}))
+		}
+		_, cmd := i.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyEnter}))
+		if cmd == nil {
+			t.Fatalf("typed=%s: expected cmd", tc.typed)
+		}
+		msg, ok := cmd().(clientmsg.SlashCommandMsg)
+		if !ok {
+			t.Fatalf("typed=%s: expected SlashCommandMsg", tc.typed)
+		}
+		if msg.Name != tc.want {
+			t.Errorf("typed=%s: executed %q, want %q", tc.typed, msg.Name, tc.want)
+		}
+	}
+}
+
+// TestEscClearsInputAndSuggestions Esc 一次撤销整行：面板关闭且文本清空，
+// 免得残留的“/”前缀或半截命令拼到下一条输入上被当成聊天消息发出去。
+func TestEscClearsInputAndSuggestions(t *testing.T) {
+	i := New()
+	i.Commands = []SlashCommand{{Name: "help", Description: "help info"}}
+	i.Update(tea.KeyPressMsg(tea.Key{Text: "/", Code: '/'}))
+	i.Update(tea.KeyPressMsg(tea.Key{Text: "h", Code: 'h'}))
+	if !i.hasActiveSuggestion() {
+		t.Fatal("expected suggestions active before Esc")
+	}
+	i.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyEsc}))
+	if i.hasActiveSuggestion() {
+		t.Error("Esc should close suggestion panel")
+	}
+	if i.TextBuffer.String() != "" {
+		t.Errorf("Esc should clear input, got %q", i.TextBuffer.String())
+	}
+}

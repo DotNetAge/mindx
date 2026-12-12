@@ -154,7 +154,10 @@ func (i *InputArea) handleKey(k tea.KeyPressMsg) (*InputArea, tea.Cmd) {
 		}
 		if i.hasActiveSuggestion() {
 			i.resetSuggestions()
-		} else if i.TextBuffer.Len() > 0 {
+		}
+		// 输入内容一并清空：Esc 是“撤销这一行”，只关面板会留下半截文本，
+		// 下一条命令粘在这半截后面就不再以 / 开头，被当成聊天消息发出去。
+		if i.TextBuffer.Len() > 0 {
 			i.TextBuffer.Reset()
 			i.CursorPos = 0
 		}
@@ -453,8 +456,19 @@ func (i *InputArea) hasActiveSuggestion() bool {
 func (i *InputArea) executeSuggestion() tea.Cmd {
 	if len(i.cmdSuggest.Items) > 0 {
 		list := i.cmdSuggest.filtered()
-		if len(list) > 0 && i.cmdSuggest.SelIdx < len(list) {
-			sel := list[i.cmdSuggest.SelIdx]
+		// 精确同名优先：/agent 与 /agents 这类同前缀命令同屏时，
+		// 用户把命令名完整敲出来就必须执行敲的那条，不能被列表首项顶掉。
+		idx := i.cmdSuggest.SelIdx
+		if typed := strings.TrimSpace(i.TextBuffer.String()); strings.HasPrefix(typed, "/") && !strings.Contains(typed, " ") {
+			for n, it := range list {
+				if "/"+it.Name == typed {
+					idx = n
+					break
+				}
+			}
+		}
+		if len(list) > 0 && idx < len(list) {
+			sel := list[idx]
 			i.TextBuffer.Reset()
 			i.CursorPos = 0
 			i.resetSuggestions()

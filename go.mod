@@ -26,8 +26,9 @@ require (
 require (
 	github.com/DotNetAge/goagent v0.1.8
 	github.com/DotNetAge/gochat v0.2.20
-	github.com/DotNetAge/goharness v0.2.90
-	github.com/DotNetAge/gort v0.1.12
+	github.com/DotNetAge/goharness v0.2.91
+	github.com/DotNetAge/gort v0.1.13
+	github.com/charmbracelet/x/ansi v0.11.7
 	github.com/creack/pty v1.1.24
 	github.com/grandcat/zeroconf v1.0.0
 	go.etcd.io/bbolt v1.4.3
@@ -54,7 +55,6 @@ require (
 	github.com/cenkalti/backoff v2.2.1+incompatible // indirect
 	github.com/charmbracelet/colorprofile v0.4.3 // indirect
 	github.com/charmbracelet/ultraviolet v0.0.0-20260416155717-489999b90468 // indirect
-	github.com/charmbracelet/x/ansi v0.11.7 // indirect
 	github.com/charmbracelet/x/exp/slice v0.0.0-20250327172914-2fdc97757edf // indirect
 	github.com/charmbracelet/x/term v0.2.2 // indirect
 	github.com/charmbracelet/x/termios v0.1.1 // indirect

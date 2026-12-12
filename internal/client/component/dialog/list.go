@@ -19,8 +19,10 @@ type ListDialog struct {
 
 	search textinput.Model
 	cursor int
+	offset int
 	filter string
 	width  int
+	height int
 }
 
 func NewListDialog(title string) *ListDialog {
@@ -43,6 +45,7 @@ func NewListDialog(title string) *ListDialog {
 func (d *ListDialog) SetItems(items []string) {
 	d.Items = items
 	d.cursor = 0
+	d.offset = 0
 	d.filter = ""
 	d.search.SetValue("")
 	d.Visible = true
@@ -65,6 +68,7 @@ func (d *ListDialog) Update(msg any) (*ListDialog, tea.Cmd) {
 	switch m := msg.(type) {
 	case tea.WindowSizeMsg:
 		d.width = m.Width
+		d.height = m.Height
 		if d.Visible {
 			d.search.SetWidth(dialogWidth(d.width) - 6)
 		}
@@ -149,10 +153,7 @@ func (d *ListDialog) View() string {
 	}
 
 	w := dialogWidth(d.width)
-	innerW := w - 4
-	if innerW < 10 {
-		innerW = 10
-	}
+	innerW := d.innerWidth()
 
 	titleLine := style.BoldWhite.Render("  " + d.Title)
 	escHint := style.DimStyle.Render("esc")
@@ -186,7 +187,31 @@ func (d *ListDialog) renderList(items []string) string {
 	}
 
 	var lines []string
-	for i, item := range items {
+	total := len(items)
+	rows := d.maxRows()
+	if d.cursor < d.offset {
+		d.offset = d.cursor
+	}
+	if d.cursor >= d.offset+rows {
+		d.offset = d.cursor - rows + 1
+	}
+	maxOffset := total - rows
+	if maxOffset < 0 {
+		maxOffset = 0
+	}
+	if d.offset > maxOffset {
+		d.offset = maxOffset
+	}
+	end := d.offset + rows
+	if end > total {
+		end = total
+	}
+
+	// 行宽必须按显示宽度裁剪：模型名这类长串一旦折行，多出的行会把整屏顶乱。
+	// 可用列数要扣掉边框(2)与内边距(4)，剩下的再让出 "  ● " 四列。
+	textW := d.innerWidth() - 4
+	for i := d.offset; i < end; i++ {
+		item := style.Clip(items[i], textW)
 		var cursor string
 		var label string
 		if i == d.cursor {
@@ -199,7 +224,37 @@ func (d *ListDialog) renderList(items []string) string {
 		line := fmt.Sprintf("  %s %s", cursor, label)
 		lines = append(lines, line)
 	}
+	if total > rows {
+		lines = append(lines, style.DimStyle.Render(fmt.Sprintf("  ↑↓ 滚动（%d-%d / %d）", d.offset+1, end, total)))
+	}
 	return strings.Join(lines, "\n")
+}
+
+// maxRows 是列表窗口能占的行数。对话框固定开销（边框 2 + 空行 2 +
+// 标题 1 + 搜索 1 + 空行 2）之外全部留给候选行，再多也不超过终端。
+func (d *ListDialog) maxRows() int {
+	if d.height <= 0 {
+		return 10
+	}
+	// 固定开销之外再留一行空白，否则提示行会顶到边框上。
+	rows := d.height - 9
+	if rows < 3 {
+		rows = 3
+	}
+	if rows > 10 {
+		rows = 10
+	}
+	return rows
+}
+
+// innerWidth 是对话框内容区实际可写列数：外框宽度先扣掉边框两列与
+// 左右内边距四列，超算会让标题行折行、把高度预算全部打乱。
+func (d *ListDialog) innerWidth() int {
+	w := dialogWidth(d.width) - 6
+	if w < 10 {
+		w = 10
+	}
+	return w
 }
 
 type ListDialogResult struct {

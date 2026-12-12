@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -25,13 +26,16 @@ import (
 	"github.com/DotNetAge/mindx/internal/client/component/input"
 	"github.com/DotNetAge/mindx/internal/client/component/notify"
 	"github.com/DotNetAge/mindx/internal/client/component/permission"
+	"github.com/DotNetAge/mindx/internal/client/component/picker"
 	"github.com/DotNetAge/mindx/internal/client/component/sidebar"
 	"github.com/DotNetAge/mindx/internal/client/component/statusbar"
 	"github.com/DotNetAge/mindx/internal/client/component/welcome"
 	"github.com/DotNetAge/mindx/internal/client/data"
 	clientmsg "github.com/DotNetAge/mindx/internal/client/msg"
+	"github.com/DotNetAge/mindx/internal/client/style"
 	appcore "github.com/DotNetAge/mindx/internal/core"
 	"github.com/DotNetAge/mindx/internal/i18n"
+	"github.com/charmbracelet/x/ansi"
 )
 
 const (
@@ -56,6 +60,8 @@ type rootModel struct {
 	notifBar             *notify.NotificationBar
 	askChoices           *choices.ChoicesPanel // AskUser 内联选项面板（替代浮层对话框）
 	askChoicesActive     bool                  // 区分 ChoiceSelectedMsg 来自 AskUser 面板还是授权栏
+	picker               *picker.Picker        // 贴在输入框上方的内联列表（/agent /model /skills）
+	pickerKind           string                // 当前内联列表的数据来源：agents | models | skills
 	providerDlg          *dialog.ListDialog
 	apiKeyDlg            *dialog.InputDialog
 	modelDlg             *dialog.ListDialog    // connect 流程的模型选择
@@ -98,11 +104,13 @@ type rootModel struct {
 	pendingAskUserData *events.AskUserPendingData
 
 	// rpcAskUserQuestions stores AskUser questions received via RPC (used when daemon is connected).
-	rpcAskUserQuestions []struct {
-		Question    string
-		Options     []string
-		MultiSelect bool
-	}
+	rpcAskUserQuestions []askQuestion
+
+	// 多题表单的逐题作答进度：一次 AskUser 可带 1–4 题，面板一次呈现一题，
+	// 答完自动进下一题，整组答完后一次性提交（协议只接受一条作答消息）。
+	askFormQueue   []askQuestion
+	askFormAnswers []askAnswer
+	askFormIndex   int
 
 	// rpcAskUserTargetSession 是子智能体提问冒泡时发起提问的子会话 ID。
 	// 空表示主会话自身的提问，走原有恢复路径（答案发给当前会话）。
@@ -137,12 +145,13 @@ func NewProgram(cfg *appcore.MindxConfig) error {
 		input:          input.New(),
 		notifBar:       notify.New(),
 		askChoices:     choices.New(),
+		picker:         picker.New(),
 		providerDlg:    dialog.NewListDialog(i18n.T("client.ui.dialog.provider.select")),
 		apiKeyDlg:      dialog.NewInputDialog("API key", "API key"),
 		modelDlg:       dialog.NewListDialog(i18n.T("client.ui.dialog.model.select")),
 		modelSelectDlg: dialog.NewListDialog(i18n.T("client.ui.dialog.model.select")),
 		agentSelectDlg: dialog.NewListDialog(i18n.T("client.ui.dialog.agent.select")),
-		viewport:       viewport.New(),
+		viewport:       newWrapViewport(),
 		daemonAddr:     ":1314",
 	}
 	m.taskTracker = newTaskTracker()
@@ -564,20 +573,41 @@ func (m *rootModel) handleOverlayPaste(msg tea.PasteMsg) (tea.Model, tea.Cmd) {
 }
 
 // activateInlineAskUser 把 AskUser 问题内联渲染进对话流，并激活选项面板。
-// 面板活动期间输入栏隐藏（见 View），用户提交答案后自动恢复。
+// 一次提问可能带 1–4 题：面板一次只呈现一题（终端一张表单放不下），
+// 答完自动进下一题，整组答完后一次性提交。面板活动期间输入栏隐藏（见 View）。
 func (m *rootModel) activateInlineAskUser() {
-	var question string
-	var options []string
-	var multiSelect bool
-
-	if m.pendingAskUserData != nil && len(m.pendingAskUserData.Questions) > 0 {
-		q := m.pendingAskUserData.Questions[0]
-		question, options, multiSelect = q.Question, q.Options, q.MultiSelect
-	} else if len(m.rpcAskUserQuestions) > 0 {
-		q := m.rpcAskUserQuestions[0]
-		question, options, multiSelect = q.Question, q.Options, q.MultiSelect
-	} else {
+	var questions []askQuestion
+	switch {
+	case m.pendingAskUserData != nil && len(m.pendingAskUserData.Questions) > 0:
+		for _, q := range m.pendingAskUserData.Questions {
+			questions = append(questions, askQuestion{
+				ID:          q.ID,
+				Question:    q.Question,
+				Options:     q.Options,
+				MultiSelect: q.MultiSelect,
+			})
+		}
+	case len(m.rpcAskUserQuestions) > 0:
+		questions = m.rpcAskUserQuestions
+	default:
 		return
+	}
+
+	m.askFormQueue = questions
+	m.askFormAnswers = nil
+	m.askFormIndex = 0
+	m.showAskFormQuestion()
+}
+
+// showAskFormQuestion 呈现当前题；多题时标题带「第 i/N 题」。
+func (m *rootModel) showAskFormQuestion() {
+	if m.askFormIndex < 0 || m.askFormIndex >= len(m.askFormQueue) {
+		return
+	}
+	q := m.askFormQueue[m.askFormIndex]
+	prompt := q.Question
+	if len(m.askFormQueue) > 1 {
+		prompt = fmt.Sprintf("（第 %d/%d 题）%s", m.askFormIndex+1, len(m.askFormQueue), q.Question)
 	}
 
 	sessionID := m.currentSessionID
@@ -587,94 +617,180 @@ func (m *rootModel) activateInlineAskUser() {
 		}
 	}
 	if sessionID != "" {
-		m.streamList.AppendQuestion(sessionID, question)
+		m.streamList.AppendQuestion(sessionID, prompt)
 	}
 
 	newPanel, _ := m.askChoices.Update(clientmsg.ShowChoicesMsg{
-		Prompt:         question,
-		Options:        options,
-		MultiSelect:    multiSelect,
+		Prompt:         prompt,
+		Options:        q.Options,
+		MultiSelect:    q.MultiSelect,
 		AllowTextInput: true,
 	})
 	m.askChoices = newPanel
+	// 逐题推进时也要重新认领后续 ChoiceSelectedMsg：这个标记原本只在
+	// AskUserEventMsg 分支里置位，答完第一题后被清掉，第二题的回车会被
+	// 当成授权栏选择（发 PermissionAllow 魔术词），面板直接消失、整组
+	// 提问卡在挂起态。面板每次呈现都要同步一次。
+	m.askChoicesActive = newPanel.Visible
 }
 
-// mapAskUserReply builds the answer from the dialog result and sends it as a user message.
-// In the non-blocking AskUser flow, the LLM loop has already exited; the user's answer
-// re-enters the loop as a new user message.
-func (m *rootModel) mapAskUserReply(isMulti bool, index int, indices []int, customText string, cancelled bool) {
-	var options []string
-	useRPC := m.rpcConnected && len(m.rpcAskUserQuestions) > 0
-
-	if m.pendingAskUserData != nil && len(m.pendingAskUserData.Questions) > 0 {
-		q := m.pendingAskUserData.Questions[0]
-		options = q.Options
-	} else if useRPC {
-		q := m.rpcAskUserQuestions[0]
-		options = q.Options
-	} else {
-		return
-	}
-
+// resetAskForm 清空逐题作答状态（取消或整组提交后调用）。
+func (m *rootModel) resetAskForm() {
+	m.askFormQueue = nil
+	m.askFormAnswers = nil
+	m.askFormIndex = 0
 	m.pendingAskUserData = nil
-	targetSession := m.rpcAskUserTargetSession
 	m.rpcAskUserQuestions = nil
 	m.rpcAskUserTargetSession = ""
+}
+
+// renderAskAnswers 生成提交文本：
+//   - 纯单选/开放的单题发答案原文本（对 LLM 最自然，也是旧客户端口径）；
+//   - 其余情况（多题，或单题但涉及多选）发结构化 JSON，按 id 对齐。
+//
+// 多选的勾选放在 selected 数组里而不是拼成「A、B」：拼串后模型无法区分
+// 「勾了两个选项」和「选了一个本身带顿号的标签」。answer 字段只承载单选
+// 选项文本与用户自由输入。
+func renderAskAnswers(answers []askAnswer) string {
+	if len(answers) == 0 {
+		return ""
+	}
+	if len(answers) == 1 && len(answers[0].Selected) == 0 {
+		return answers[0].Answer
+	}
+	type wireAnswer struct {
+		ID       string   `json:"id"`
+		Selected []string `json:"selected,omitempty"`
+		Answer   string   `json:"answer,omitempty"`
+	}
+	payload := struct {
+		Answers []wireAnswer `json:"answers"`
+	}{}
+	for _, a := range answers {
+		payload.Answers = append(payload.Answers, wireAnswer{
+			ID:       a.ID,
+			Selected: a.Selected,
+			Answer:   a.Answer,
+		})
+	}
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		parts := make([]string, 0, len(answers))
+		for _, a := range answers {
+			parts = append(parts, a.Answer)
+		}
+		return strings.Join(parts, "\n")
+	}
+	return string(raw)
+}
+
+// askCancelledText 是用户中途取消整组提问时提交的应答。
+//
+// 为什么要发而不是什么都不发：挂起的提问在会话侧仍登记着 ToolCallID，用户
+// 下一条消息（哪怕与提问无关）会被当成「本条即回答」取走，问题被静默吞掉。
+// 显式发一条放弃说明，既闭合挂起，也让模型知道该基于已有信息继续。
+const askCancelledText = "（用户取消了本次提问，未作答。请基于已有信息继续，或稍后重新提问。）"
+
+// recordAskAnswer 记录当前题的答案并推进游标。
+//
+// answer 是单选选项文本或自由输入，selected 是多选勾选项（保留原样，不拼接）。
+// 返回 done=true 表示整组已答完，text 为可提交的应答文本；
+// 返回 done=false 表示还有后续题目（调用方负责呈现下一题）。
+// 单独抽出来是为了让「逐题推进 / 整组收口」这段状态机可以脱离 tea.Program
+// 直接测（mapAskUserReply 负责渲染与发送，这里只动数据）。
+func (m *rootModel) recordAskAnswer(answer string, selected []string) (done bool, text string) {
+	if (answer == "" && len(selected) == 0) || m.askFormIndex < 0 || m.askFormIndex >= len(m.askFormQueue) {
+		return false, ""
+	}
+	q := m.askFormQueue[m.askFormIndex]
+	m.askFormAnswers = append(m.askFormAnswers, askAnswer{ID: q.ID, Answer: answer, Selected: selected})
+	if m.askFormIndex+1 < len(m.askFormQueue) {
+		m.askFormIndex++
+		return false, ""
+	}
+	return true, renderAskAnswers(m.askFormAnswers)
+}
+
+// dispatchAskText 把一条作答文本按当前通路送出：
+// RPC 模式下优先精确路由到发起提问的子会话，否则发主会话；本地模式走控制应答。
+func (m *rootModel) dispatchAskText(text string, useRPC bool, targetSession string) {
+	if text == "" {
+		return
+	}
+	if !useRPC {
+		// Local path: AskUser 作答是当前轮的控制应答，不能开新轮。
+		m.program.Send(clientmsg.UserSendMsg{Text: text, ControlReply: "ask-answer"})
+		return
+	}
+	if targetSession != "" {
+		// 子代理提问冒泡：答案精确送达发起提问的子会话，daemon 据此
+		// 注入挂起等待的子 exec（askCh）恢复其执行循环。
+		if err := m.sendUserMessageTo(targetSession, text); err != nil {
+			if l := m.getLogger(); l != nil {
+				l.Error("send user message to sub-session failed", err, "session", targetSession)
+			}
+			m.notifBar.Add(data.Notification{
+				Message: i18n.T("client.notify.rpc.send.failed"),
+				Level:   data.NotifError,
+			})
+		}
+		return
+	}
+	if m.currentSessionID != "" {
+		m.rpcSendMessage(text)
+	}
+}
+
+// mapAskUserReply 处理一次面板作答：记录当前题答案，未答完则进下一题，
+// 整组答完后把答案作为一条用户消息提交（协议只接受一条作答消息）。
+// 非阻塞流程下 LLM 循环已退出，答案以用户消息重入循环。
+func (m *rootModel) mapAskUserReply(isMulti bool, index int, indices []int, customText string, cancelled bool) {
+	useRPC := m.rpcConnected && len(m.rpcAskUserQuestions) > 0
+	targetSession := m.rpcAskUserTargetSession
 
 	if cancelled {
+		// 半途取消也要闭环：已答的题不丢，未答的显式声明放弃。整组提问在
+		// 协议上只有一个挂起点，中途取消只能用一条应答收口。
+		m.resetAskForm()
+		m.dispatchAskText(askCancelledText, useRPC, targetSession)
+		return
+	}
+	if len(m.askFormQueue) == 0 || m.askFormIndex >= len(m.askFormQueue) {
 		return
 	}
 
+	q := m.askFormQueue[m.askFormIndex]
 	var answer string
+	var selected []string
 	if isMulti {
-		var parts []string
 		for _, idx := range indices {
-			if idx >= 0 && idx < len(options) {
-				parts = append(parts, options[idx])
+			if idx >= 0 && idx < len(q.Options) {
+				selected = append(selected, q.Options[idx])
 			}
 		}
-		if customText != "" {
-			if len(parts) > 0 {
-				parts = append(parts, customText)
-			} else {
-				answer = customText
-			}
-		}
-		if len(parts) > 0 {
-			answer = strings.Join(parts, ", ")
-		}
+		// 多选的「其它」是自由文本，进 answer 字段；勾选项保持数组原样，
+		// 不与文本混在一串里（否则模型分不清几个选项和带顿号的标签）。
+		answer = customText
 	} else {
 		if customText != "" {
 			answer = customText
-		} else if index >= 0 && index < len(options) {
-			answer = options[index]
+		} else if index >= 0 && index < len(q.Options) {
+			answer = q.Options[index]
 		}
 	}
-	if answer == "" {
+	if answer == "" && len(selected) == 0 {
+		// 没作答（如误触空提交）：保持当前题，不要吞掉整组提问。
 		return
 	}
 
-	// Non-blocking: send answer as user message to re-enter the LLM loop.
-	if useRPC {
-		if targetSession != "" {
-			// 子代理提问冒泡：答案精确送达发起提问的子会话，daemon 据此
-			// 注入挂起等待的子 exec（askCh）恢复其执行循环。
-			if err := m.sendUserMessageTo(targetSession, answer); err != nil {
-				if l := m.getLogger(); l != nil {
-					l.Error("send user message to sub-session failed", err, "session", targetSession)
-				}
-				m.notifBar.Add(data.Notification{
-					Message: i18n.T("client.notify.rpc.send.failed"),
-					Level:   data.NotifError,
-				})
-			}
-		} else if m.currentSessionID != "" {
-			m.rpcSendMessage(answer)
-		}
-	} else {
-		// Local path: AskUser 作答是当前轮的控制应答，不能开新轮。
-		m.program.Send(clientmsg.UserSendMsg{Text: answer, ControlReply: "ask-answer"})
+	done, answerText := m.recordAskAnswer(answer, selected)
+	if !done {
+		// 还有下一题：推进面板，先不提交。
+		m.showAskFormQuestion()
+		return
 	}
+	m.resetAskForm()
+	m.dispatchAskText(answerText, useRPC, targetSession)
 }
 
 // ============================================================
@@ -828,6 +944,16 @@ func (m *rootModel) Update(e tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyPressMsg:
 		switch msg.String() {
 		case "ctrl+c":
+			// 执行中 Ctrl+C 是“打断这一轮”，不是退出程序；
+			// 只有真正空闲时才按退出处理（有草稿则先清空）。
+			if m.executing {
+				return m.Update(clientmsg.ExecutionCancelMsg{})
+			}
+			if m.input.TextBuffer.Len() > 0 {
+				m.input.TextBuffer.Reset()
+				m.input.CursorPos = 0
+				return m, nil
+			}
 			m.handlePostExit()
 			return m, tea.Quit
 		}
@@ -842,6 +968,24 @@ func (m *rootModel) Update(e tea.Msg) (tea.Model, tea.Cmd) {
 			newPanel, cmd := m.askChoices.Update(msg)
 			m.askChoices = newPanel
 			return m, cmd
+		}
+
+		// Priority 2.5: 内联选择列表（/agent /model /skills）。面板开着时
+		// 按键只归它，不能漏到输入框，否则回车会把半截命令当消息发出去。
+		if m.picker.Visible {
+			if msg.String() == "esc" {
+				m.picker.Close()
+				m.pickerKind = ""
+				return m, nil
+			}
+			if m.picker.Update(msg) {
+				return m.confirmPicker()
+			}
+			if isPickerKey(msg) {
+				return m, nil
+			}
+			m.picker.Close()
+			m.pickerKind = ""
 		}
 
 		// Priority 3: permission bar (tool security)
@@ -900,6 +1044,11 @@ func (m *rootModel) Update(e tea.Msg) (tea.Model, tea.Cmd) {
 
 	case daemonCheckResultMsg:
 		m.statusBar.DaemonStatus = msg.Status
+		// 连接自愈：daemon 活着但 RPC 已断（心跳超时、daemon 重启等）时重连，
+		// 否则所有入站事件永久丢失。
+		if msg.Status == clientmsg.DaemonConnected && !m.rpcIsConnected() {
+			m.connectDaemon()
+		}
 		return m, checkDaemonCmd(m.daemonAddr)
 
 	case clientmsg.ThinkingDeltaMsg, clientmsg.ThinkingDoneMsg:
@@ -1195,9 +1344,9 @@ func (m *rootModel) dispatchToAll(w clientmsg.WindowResizeMsg) {
 const (
 	// resizeViewport 在首帧前无法得知各区域实际行数，只能用保守估计初始化；
 	// 首帧起由 View() 的逐行统计经 updateViewportHeights 接管，消除双轨制抖动。
-	resizeHeaderEstimate = 8
-	resizeFooterEstimate = 5
-	layoutSeparators     = 2
+	resizeHeaderEstimate = 0
+	resizeFooterEstimate = 4
+	layoutSeparators     = 0
 	resizeMinViewport    = 5
 	viewMinViewport      = 3
 )
@@ -1206,14 +1355,16 @@ func (m *rootModel) resizeViewport(termWidth, termHeight int) {
 	m.termWidth = termWidth
 	m.termHeight = termHeight
 
-	m.leftWidth = termWidth*3/4 - 1
-	if m.leftWidth < 40 {
-		m.leftWidth = termWidth - 30
+	// 两块独立面板：侧栏是固定宽度的次要面板，主区吃剩余列（flex:1）。
+	// 侧栏宽度随窗口缩放，但保底 24 列，避免内容被挤成柱状。
+	m.rightWidth = termWidth * 3 / 10
+	if m.rightWidth < 22 {
+		m.rightWidth = 22
 	}
-	m.rightWidth = termWidth - m.leftWidth - 1
-	if m.rightWidth < 20 {
-		m.rightWidth = 20
+	if m.rightWidth > 30 {
+		m.rightWidth = 30
 	}
+	m.leftWidth = termWidth - m.rightWidth
 
 	vpHeight := termHeight - resizeHeaderEstimate - resizeFooterEstimate - layoutSeparators
 	if vpHeight < resizeMinViewport {
@@ -1221,16 +1372,18 @@ func (m *rootModel) resizeViewport(termWidth, termHeight int) {
 	}
 	m.updateViewportHeights(vpHeight)
 
-	// 对话流宽度 = viewport 实际宽度。全屏宽度会让内容渲染到 Sidebar 底下。
-	m.streamList.Update(clientmsg.WindowResizeMsg{Width: m.leftWidth, Height: vpHeight})
+	// 对话流宽度 = 主区内容宽（主区总宽减左右各一列内边距）。
+	// 全屏宽度会让内容渲染到 Sidebar 底下。
+	m.streamList.Update(clientmsg.WindowResizeMsg{Width: m.leftWidth - 2, Height: vpHeight})
 
-	m.sidebar.Update(clientmsg.WindowResizeMsg{Width: m.rightWidth - 2, Height: vpHeight})
+	// 侧栏内容宽 = 侧栏总宽 - 竖线 1 列 - 左右内边距各 1 列。
+	m.sidebar.Update(clientmsg.WindowResizeMsg{Width: m.rightWidth - 3, Height: vpHeight})
 }
 
 // updateViewportHeights 是视口高度写入的唯一入口：viewport 与侧边栏必须同帧一致，
 // 分散写入正是原先 resizeViewport 固定值与 View 动态值互相打架的根源。
 func (m *rootModel) updateViewportHeights(vpHeight int) {
-	m.viewport.SetWidth(m.leftWidth)
+	m.viewport.SetWidth(m.leftWidth - 2)
 	m.viewport.SetHeight(vpHeight)
 	m.sidebar.SyncHeight(vpHeight)
 }
@@ -1549,6 +1702,19 @@ func (m *rootModel) handleAgentSwitch(e clientmsg.AgentSwitchMsg) (tea.Model, te
 }
 
 func (m *rootModel) handleSlashCommand(e clientmsg.SlashCommandMsg) (tea.Model, tea.Cmd) {
+	// 列表类命令先拦截：它们是“挑一个”的动作，直接开内联列表，
+	// 不把清单打进对话区。
+	if m.app != nil {
+		switch {
+		case (e.Name == "agent" || e.Name == "agents") && len(e.Args) == 0:
+			return m.openAgentPicker()
+		case (e.Name == "model" || e.Name == "models") && len(e.Args) == 0:
+			return m.openModelPicker()
+		case e.Name == "skills" && len(e.Args) == 0:
+			return m.openSkillPicker()
+		}
+	}
+
 	cmd := m.registry.Get(e.Name)
 	if cmd == nil {
 		return m, m.notifBar.Add(data.Notification{Message: fmt.Sprintf(i18n.T("client.notify.command.unknown"), e.Name), Level: data.NotifWarning})
@@ -1645,8 +1811,126 @@ func (m *rootModel) refreshAfterChatOp(result CommandResult) tea.Cmd {
 	}
 }
 
-// openModelSelectDialog 激活 /model 的居中浮层选择器。
-// 打开时对 m.app.Models().List() 做快照存入 modelSelectModels，
+// isPickerKey 判断按键是否属于内联列表的操作键（这类键必须被面板吞掉）。
+func isPickerKey(msg tea.KeyPressMsg) bool {
+	switch tea.Key(msg).Code {
+	case tea.KeyUp, tea.KeyDown, tea.KeyPgUp, tea.KeyPgDown,
+		tea.KeyHome, tea.KeyEnd, tea.KeyEnter, tea.KeyEsc, tea.KeyTab:
+		return true
+	}
+	return false
+}
+
+// showPicker 装载内联列表并把它贴在输入框上方。
+func (m *rootModel) showPicker(kind, title, hint string, items []picker.Item) (tea.Model, tea.Cmd) {
+	if len(items) == 0 {
+		return m, m.notifBar.Add(data.Notification{Message: "没有可选项", Level: data.NotifWarning})
+	}
+	m.pickerKind = kind
+	m.picker.Width = m.termWidth
+	m.picker.MaxRows = 8
+	m.picker.Set(title, hint, items)
+	return m, nil
+}
+
+// openAgentPicker 列出 Agent：当前项打 ▶，未雇佣项仍列出但不可选。
+func (m *rootModel) openAgentPicker() (tea.Model, tea.Cmd) {
+	if m.app == nil || m.app.Agents() == nil {
+		return m, m.notifBar.Add(data.Notification{Message: i18n.T("client.notify.system.uninitialized"), Level: data.NotifWarning})
+	}
+	agents := m.app.Agents().List()
+	cur := m.app.CurrentAgentName()
+	items := make([]picker.Item, 0, len(agents))
+	for _, a := range agents {
+		title := a.Meta.NickName
+		if title == "" {
+			title = a.Meta.Name
+		}
+		items = append(items, picker.Item{
+			Key:      a.Meta.Name,
+			Title:    title + " @" + a.Meta.Name,
+			Desc:     oneLine(a.Meta.Description, 26),
+			Current:  a.Meta.Name == cur,
+			Disabled: !a.Meta.Hired && a.Meta.Name != cur,
+		})
+	}
+	return m.showPicker("agents", "切换 Agent", "", items)
+}
+
+// openModelPicker 列出模型：当前项打 ▶，回车即切换。
+func (m *rootModel) openModelPicker() (tea.Model, tea.Cmd) {
+	if m.app == nil || m.app.Models() == nil {
+		return m, m.notifBar.Add(data.Notification{Message: i18n.T("client.notify.system.uninitialized"), Level: data.NotifWarning})
+	}
+	models := m.app.Models().List()
+	if len(models) == 0 {
+		return m, m.notifBar.Add(data.Notification{Message: i18n.T("client.notify.no.provider"), Level: data.NotifWarning})
+	}
+	var cur string
+	if cfg := m.app.Config(); cfg != nil {
+		cur = cfg.LastModel
+	}
+	items := make([]picker.Item, 0, len(models))
+	for _, ml := range models {
+		title := ml.Title
+		if title == "" {
+			title = ml.Name
+		}
+		items = append(items, picker.Item{
+			Key:     ml.Name,
+			Title:   title,
+			Desc:    ml.Provider,
+			Current: ml.Name == cur || modelKeyOf(ml.Provider, ml.Name) == cur,
+		})
+	}
+	return m.showPicker("models", "切换模型", "", items)
+}
+
+// openSkillPicker 列出当前 Agent 的可用技能（只读浏览，不进对话区）。
+func (m *rootModel) openSkillPicker() (tea.Model, tea.Cmd) {
+	if m.app == nil || m.app.Skills() == nil {
+		return m, m.notifBar.Add(data.Notification{Message: "❌ 技能库未初始化", Level: data.NotifWarning})
+	}
+	reg := m.app.Skills().RegistryFor(m.app.CurrentAgentName())
+	if reg == nil {
+		return m, m.notifBar.Add(data.Notification{Message: "当前 Agent 没有可用技能", Level: data.NotifWarning})
+	}
+	skills := reg.List()
+	items := make([]picker.Item, 0, len(skills))
+	for _, s := range skills {
+		items = append(items, picker.Item{
+			Key:   s.Name,
+			Title: s.Name,
+			Desc:  oneLine(s.Description, 40),
+		})
+	}
+	return m.showPicker("skills", "可用技能", "↑↓ 滚动 · Enter 看简介 · Esc 关闭", items)
+}
+
+// confirmPicker 执行选中项：Agent 切换、模型切换、技能看简介。
+func (m *rootModel) confirmPicker() (tea.Model, tea.Cmd) {
+	it := m.picker.Selected()
+	kind := m.pickerKind
+	m.picker.Close()
+	m.pickerKind = ""
+	if it == nil {
+		return m, nil
+	}
+	switch kind {
+	case "agents":
+		return m.Update(clientmsg.AgentSwitchMsg{AgentName: it.Key})
+	case "models":
+		return m.Update(clientmsg.SlashCommandMsg{Name: "model", Args: []string{it.Key}})
+	case "skills":
+		return m, m.notifBar.Add(data.Notification{
+			Message: fmt.Sprintf("%s：%s", it.Title, it.Desc),
+			Level:   data.NotifInfo,
+		})
+	}
+	return m, nil
+}
+
+// openModelSelectDialog 激活 /model 的居中浮层选择器。// 打开时对 m.app.Models().List() 做快照存入 modelSelectModels，
 // 列表项与快照同序，ListDialogResult.Index 映射回快照中的模型。
 func (m *rootModel) openModelSelectDialog() (tea.Model, tea.Cmd) {
 	if m.app == nil || m.app.Models() == nil {
@@ -1744,9 +2028,34 @@ func reloadModels(app *appcore.App) ([]input.ModelItem, error) {
 	return items, nil
 }
 
+// fitToScreen 是视图的最后一道防线：任何组件算错行宽或行数，超出的部分
+// 在这里被裁掉，绝不允许送给 alt-screen。alt-screen 内容一旦超过终端高度
+// 只能整体滚动，表现就是界面被顶烂、上一帧的内容堆在顶上再也擦不掉。
+func fitToScreen(view string, width, height int) string {
+	if width <= 0 || height <= 0 {
+		return view
+	}
+	lines := strings.Split(view, "\n")
+	for i, l := range lines {
+		if ansi.StringWidth(l) > width {
+			lines[i] = ansi.Truncate(l, width, "")
+		}
+	}
+	if len(lines) > height {
+		// 超屏时保住底部（状态栏、选择面板、输入栏都是底部），
+		// 牺牲对话流顶部。
+		lines = lines[len(lines)-height:]
+	}
+	return strings.Join(lines, "\n")
+}
+
 func (m *rootModel) View() tea.View {
 	notifView := m.notifBar.View()
 	statusView := m.statusBar.View()
+	// 对话流与状态栏之间要一条分隔线：只靠留白分层没有边界感。
+	if statusView != "" && m.termWidth > 0 {
+		statusView = style.Divider(strings.Repeat("─", m.termWidth)) + "\n" + statusView
+	}
 	inputView := m.input.View()
 	permView := permission.ViewPermissionBar(m.permBar, m.termWidth)
 	choicesView := m.askChoices.View()
@@ -1764,34 +2073,72 @@ func (m *rootModel) View() tea.View {
 		bottomArea = choicesView
 	}
 
-	headerLines := strings.Count(headerStr, "\n") + 1
-	statusLines := strings.Count(statusView, "\n") + 1
-	bottomLines := strings.Count(bottomArea, "\n") + 1
-	vpHeight := m.termHeight - headerLines - statusLines - bottomLines - layoutSeparators
+	// 空块不占行：JoinVertical 会把空串当成一行空白，
+	// 那就是状态栏上下各多一条空行的来源。
+	lineCount := func(s string) int {
+		if strings.TrimSpace(s) == "" {
+			return 0
+		}
+		return strings.Count(s, "\n") + 1
+	}
+	headerLines := lineCount(headerStr)
+	statusLines := lineCount(statusView)
+	bottomLines := lineCount(bottomArea)
+	pickerView := ""
+	pickerLines := 0
+	if m.picker.Visible {
+		m.picker.Width = m.termWidth
+		// 强制按终端宽度左对齐：不锁宽度时，内联面板会被外层布局
+		// 按最长行推算宽度而出现整块缩进。
+		pickerView = lipgloss.NewStyle().
+			Width(m.termWidth).
+			Align(lipgloss.Left).
+			Render(m.picker.View())
+		pickerLines = lineCount(pickerView)
+	}
+	vpHeight := m.termHeight - headerLines - statusLines - bottomLines - pickerLines
 	if vpHeight < viewMinViewport {
 		vpHeight = viewMinViewport
 	}
 	m.updateViewportHeights(vpHeight)
 
-	m.viewport.SetContent(m.streamList.View())
+	// 尾部空行会让最后一条消息与状态栏之间凭空多出两行空白，
+	// 对话流内容本身已经带消息间距，渲染前先削掉尾部空行。
+	// 内容不足一屏时把空白补在顶部，让消息底边贴住状态栏，
+	// 而不是在状态栏上方留一条空白。
+	lines := strings.Split(m.streamList.View(), "\n")
+	for len(lines) > 0 && strings.TrimSpace(ansi.Strip(lines[len(lines)-1])) == "" {
+		lines = lines[:len(lines)-1]
+	}
+	content := strings.Join(lines, "\n")
+	if n := strings.Count(content, "\n") + 1; n < vpHeight {
+		content = strings.Repeat("\n", vpHeight-n) + content
+	}
+	m.viewport.SetContent(content)
 
 	if m.scrollToBottom {
 		m.viewport.GotoBottom()
 		m.scrollToBottom = false
 	}
 
-	mainArea := m.viewport.View()
+	// 主区是独立面板：左右各留一列内边距，避免文字贴住分隔竖线与窗口边缘。
+	mainArea := lipgloss.NewStyle().
+		Padding(0, 1).
+		MaxWidth(m.leftWidth - 2).
+		Render(m.viewport.View())
 
 	sideArea := m.sidebar.View()
 
 	layout := lipgloss.JoinHorizontal(lipgloss.Top, mainArea, sideArea)
 
-	full := lipgloss.JoinVertical(lipgloss.Left,
-		headerStr,
-		layout,
-		statusView,
-		bottomArea,
-	)
+	// 只拼非空块：空块会在 JoinVertical 里变成一条空行。
+	blocks := make([]string, 0, 5)
+	for _, b := range []string{headerStr, layout, statusView, pickerView, bottomArea} {
+		if strings.TrimSpace(b) != "" {
+			blocks = append(blocks, b)
+		}
+	}
+	full := lipgloss.JoinVertical(lipgloss.Left, blocks...)
 
 	// Dialog overlay: render full-screen centered if active (connect flow).
 	if m.activeOverlay != overlayNone {
@@ -1813,8 +2160,18 @@ func (m *rootModel) View() tea.View {
 		}
 	}
 
+	full = fitToScreen(full, m.termWidth, m.termHeight)
+
 	v := tea.NewView(full)
 	v.AltScreen = true
 	v.MouseMode = tea.MouseModeCellMotion
 	return v
+}
+
+// newWrapViewport 建一个软换行视口：对话里的长句、长路径必须折行显示，
+// 硬截断会让文字在侧栏边缘被切断，看起来像被挡住。
+func newWrapViewport() viewport.Model {
+	vp := viewport.New()
+	vp.SoftWrap = true
+	return vp
 }

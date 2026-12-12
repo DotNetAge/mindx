@@ -14,6 +14,7 @@ import (
 	"github.com/DotNetAge/mindx/internal/client/style"
 	appcore "github.com/DotNetAge/mindx/internal/core"
 	"github.com/DotNetAge/mindx/internal/i18n"
+	"github.com/charmbracelet/x/ansi"
 )
 
 var (
@@ -21,10 +22,9 @@ var (
 			Foreground(style.ThemeDim).
 			Inline(true)
 
-	sideBarStyle = lipgloss.NewStyle().
-			Border(lipgloss.Border{Left: "│"}).
-			BorderForeground(style.ThemeDim).
-			PaddingLeft(1)
+	// 侧栏竖线逐行手绘：lipgloss 的 Border{Left} 会额外吐出上下两条
+	// 空边，侧栏整体比视口高出两行，布局被顶出屏幕。
+	sideBarBar = lipgloss.NewStyle().Foreground(style.ThemeDim).Render("│")
 
 	boldLabel = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("white"))
 
@@ -72,6 +72,8 @@ func (s *Sidebar) Update(msg any) (*Sidebar, tea.Cmd) {
 		s.vp.SetWidth(s.width)
 		s.vp.SetHeight(s.height)
 		s.vp.SetContent(s.buildContent())
+		// 侧栏内容通常不足一屏，尺寸变化后必须回顶，否则会被旧滚动位置裁掉头部。
+		s.vp.SetYOffset(0)
 		return s, nil
 	}
 
@@ -84,13 +86,23 @@ func (s *Sidebar) Update(msg any) (*Sidebar, tea.Cmd) {
 }
 
 func (s *Sidebar) View() string {
-	content := s.vp.View()
-	return sideBarStyle.Render(content)
+	// 侧栏永不滚动：高度变化或内容更新后残留的滚动位置会把标题裁掉。
+	s.vp.SetYOffset(0)
+	lines := strings.Split(s.vp.View(), "\n")
+	for i, l := range lines {
+		// 内容按可用列数裁剪：welcome 面板自带左右 padding，实际渲染宽度
+		// 会比传入宽度多两列，超宽行被终端折行后，竖线会甩到屏幕右边缘。
+		// 必须用 ANSI 感知的截断，否则转义序列会被算进列宽、整行被误裁成省略号。
+		// 侧栏也是独立面板：竖线之后一列内边距，内容右侧再留一列。
+		lines[i] = sideBarBar + " " + ansi.Truncate(l, s.width, "…") + " "
+	}
+	return strings.Join(lines, "\n")
 }
 
 func (s *Sidebar) SyncHeight(h int) {
 	s.height = h
 	s.vp.SetHeight(h)
+	s.vp.SetYOffset(0)
 }
 
 func (s *Sidebar) SetWelcomeData(d data.WelcomeData) {

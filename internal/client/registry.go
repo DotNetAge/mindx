@@ -3,10 +3,21 @@ package client
 import (
 	"fmt"
 	"os"
+	"strings"
 
 	appcore "github.com/DotNetAge/mindx/internal/core"
 	"github.com/DotNetAge/mindx/internal/i18n"
 )
+
+// oneLine 把多行/超长描述压成一行并按 rune 截断，供列表类命令输出。
+func oneLine(s string, limit int) string {
+	s = strings.Join(strings.Fields(s), " ")
+	r := []rune(s)
+	if len(r) > limit {
+		return string(r[:limit]) + "…"
+	}
+	return s
+}
 
 type CommandResult struct {
 	Message string
@@ -198,11 +209,48 @@ func BuiltinCommands(deps CommandDeps) *SlashCommandRegistry {
 		},
 	})
 
+	// 列表类命令只负责在命令表里占位并给出说明：真正的列表由客户端
+	// 以贴在输入框上方的内联列表呈现，不把清单打进对话区。
 	r.Register(CommandDef{
 		Name:        "agents",
-		Description: "列出所有可用 Agent",
+		Description: "选择 Agent",
 		Run: func(args []string) CommandResult {
-			return CommandResult{Message: "使用 @agent_name 切换 Agent", Success: true}
+			return CommandResult{Success: true}
+		},
+	})
+
+	r.Register(CommandDef{
+		Name:        "models",
+		Description: "选择模型",
+		Run: func(args []string) CommandResult {
+			return CommandResult{Success: true}
+		},
+	})
+
+	r.Register(CommandDef{
+		Name:        "skills",
+		Description: "浏览当前 Agent 的技能",
+		Run: func(args []string) CommandResult {
+			return CommandResult{Success: true}
+		},
+	})
+
+	r.Register(CommandDef{
+		Name:        "about",
+		Description: "显示版本与运行环境",
+		Run: func(args []string) CommandResult {
+			var b strings.Builder
+			fmt.Fprintf(&b, "MindX CLI %s\n", appcore.Version)
+			if deps.App != nil {
+				if cfg := deps.App.Config(); cfg != nil {
+					fmt.Fprintf(&b, "提供商: %s\n模型: %s\nAgent: %s\n会话: %s\n",
+						cfg.DefaultProvider, cfg.LastModel, cfg.LastAgent, cfg.LastSessionID)
+				}
+			}
+			if cwd, err := os.Getwd(); err == nil {
+				fmt.Fprintf(&b, "工作目录: %s", cwd)
+			}
+			return CommandResult{Message: b.String(), Success: true}
 		},
 	})
 

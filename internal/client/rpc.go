@@ -80,6 +80,21 @@ func (m *rootModel) rpcIsConnected() bool {
 	return m.rpc != nil && m.rpc.connected && m.rpc.client != nil && m.rpc.client.IsConnected()
 }
 
+// ensureDaemonConnected 在连接已断开时就地重连。
+// 此前 TUI 只在启动时连一次，连接一旦断开（daemon 重启、心跳超时、网络抖动）
+// 就再也回不来：界面停在「正在规划下一步」，后续每次发送都报「无法连接本地服务」，
+// 模型下发的消息也全部收不到。这里做懒重连，配合 60s 周期的健康检查兜底。
+func (m *rootModel) ensureDaemonConnected() bool {
+	if m.rpcIsConnected() {
+		return true
+	}
+	if m.rpc != nil && m.rpc.client != nil {
+		_ = m.rpc.client.Close()
+	}
+	m.connectDaemon()
+	return m.rpcIsConnected()
+}
+
 // ---------------------------------------------------------------------------
 // 入站事件通知 —— 与 svc 服务端下发事件一一对齐
 //
@@ -749,39 +764,78 @@ func floatFromAny(v any) float64 {
 // 出站消息（user.message 通知）
 // ---------------------------------------------------------------------------
 
-// parseAskQuestions 从 gateway 事件 data 中解析 AskUser 问题列表。
-// RespForm（主会话提问）与 ask_user_request 广播（子智能体提问冒泡）
-// 携带同一 questions 形态，解析逻辑共用。
-func parseAskQuestions(data map[string]any) []struct {
+// askQuestion 是 TUI 侧的一次提问项（与 goharness events.AskUserQuestion 同形）。
+type askQuestion struct {
+	ID          string
 	Question    string
 	Options     []string
 	MultiSelect bool
-} {
-	var questions []struct {
-		Question    string
-		Options     []string
-		MultiSelect bool
+}
+
+// askAnswer 是按题作答结果，与 askQuestion 按 ID 对齐。
+// askAnswer 是单题的作答结果，与 askQuestion 按 ID 对齐。
+//
+// 多选题的勾选用 Selected 单独承载，不再拼成「A、B」字符串——拼串之后模型
+// 无法区分「勾了两个选项」和「选了一个本身带顿号的标签」。Answer 只放单选
+// 选项文本或用户自由输入。
+type askAnswer struct {
+	ID       string
+	Answer   string
+	Selected []string
+}
+
+// parseAskQuestions 从 gateway 事件 data 中解析 AskUser 问题列表。
+// RespForm（主会话提问）与 ask_user_request 广播（子智能体提问冒泡）
+// 携带同一 questions 形态，解析逻辑共用。
+// askWireText 读取事件里的字符串字段。
+//
+// 不能直接 fmt.Sprint：字段缺失时 map 取值是 nil，fmt.Sprint(nil) 得到的是
+// 字面量 "<nil>"——它会当成问题 ID 传给模型，答案就彻底对不上题了。
+func askWireText(v any) string {
+	s, ok := v.(string)
+	if !ok {
+		return ""
 	}
+	return strings.TrimSpace(s)
+}
+
+// askWireOption 把事件里的选项归一为文案：字符串直接用，
+// 对象取 label/text/value/name（模型不守 schema 时会传对象）。
+func askWireOption(o any) string {
+	if s, ok := o.(string); ok {
+		return strings.TrimSpace(s)
+	}
+	if m, ok := o.(map[string]any); ok {
+		for _, key := range []string{"label", "text", "value", "name"} {
+			if s := askWireText(m[key]); s != "" {
+				return s
+			}
+		}
+	}
+	return ""
+}
+
+func parseAskQuestions(data map[string]any) []askQuestion {
 	rawQuestions, ok := data["questions"].([]any)
 	if !ok {
 		return nil
 	}
+	questions := make([]askQuestion, 0, len(rawQuestions))
 	for _, rq := range rawQuestions {
 		qm, ok := rq.(map[string]any)
 		if !ok {
 			continue
 		}
-		q := struct {
-			Question    string
-			Options     []string
-			MultiSelect bool
-		}{
-			Question:    fmt.Sprint(qm["question"]),
+		q := askQuestion{
+			ID:          askWireText(qm["id"]),
+			Question:    askWireText(qm["question"]),
 			MultiSelect: toBool(qm["multi_select"]),
 		}
 		if opts, ok := qm["options"].([]any); ok {
 			for _, o := range opts {
-				q.Options = append(q.Options, fmt.Sprint(o))
+				if label := askWireOption(o); label != "" {
+					q.Options = append(q.Options, label)
+				}
 			}
 		}
 		questions = append(questions, q)
@@ -790,7 +844,7 @@ func parseAskQuestions(data map[string]any) []struct {
 }
 
 func (m *rootModel) rpcSendMessage(text string) {
-	if !m.rpcIsConnected() {
+	if !m.ensureDaemonConnected() {
 		m.notifBar.Add(data.Notification{
 			Message: i18n.T("client.notify.rpc.disconnected"),
 			Level:   data.NotifError,

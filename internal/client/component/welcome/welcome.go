@@ -1,6 +1,7 @@
 package welcome
 
 import (
+	"path/filepath"
 	"strings"
 
 	"image/color"
@@ -39,8 +40,13 @@ func (w *WelcomePanel) View() string {
 	b.WriteByte('\n')
 
 	if w.Data.Workspace != "" {
-		b.WriteString(lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("white")).Render("Project: "))
-		b.WriteString(style.WhiteStyle.Render(w.Data.Workspace))
+		// 标签独占一行、目录名另起一行：侧栏只有二十来列，
+		// "Project: ai-ecosystem" 挤一行会被硬断成两截。
+		b.WriteString(lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("white")).Render("Project:"))
+		b.WriteByte('\n')
+		// 只显示当前目录名：全路径在窄侧栏会被硬折成三行，
+		// 而真正需要区分的只有最后一段。
+		b.WriteString(style.WhiteStyle.Render(shortDir(w.Data.Workspace)))
 		b.WriteByte('\n')
 	}
 
@@ -86,4 +92,14 @@ func (w *WelcomePanel) renderGradientTitle() string {
 		}
 	}
 	return b.String()
+}
+
+// shortDir 取路径最后一段作为项目名；根目录与无效路径原样返回。
+func shortDir(p string) string {
+	cleaned := filepath.Clean(p)
+	base := filepath.Base(cleaned)
+	if base == "/" || base == "." || base == string(filepath.Separator) {
+		return p
+	}
+	return base
 }

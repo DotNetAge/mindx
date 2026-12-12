@@ -10,6 +10,7 @@
     - 如果工具执行错误，显示error组件；（失败结果渲染为红框错误组件）
   - [x] 结果 (Content)，当完成思考返回 Content 后用 output 组件显示；（content_delta / final_answer / task_summary → OutputBlock，markdown 渲染 + 分隔线，流式带光标）
   - [x] 当收到 AskUser 的事件时，先输出要Ask的问题，然后就是 Choices 组件显示用户可以选择的选项； 此时输入栏是不可见的，只有用户选定了结果并发送给服务端后，Choices消失，输入栏重新可见。（AskUserEventMsg → 问题写入对话流 + askChoices 内联面板；View 中底部区域互斥：授权栏 > Choices > 输入栏；ChoiceSelectedMsg 组装答案作为用户消息重入循环）
+  - [x] AskUser 一次可提 1–4 题：面板按「第 i/N 题」逐题呈现，答完自动进下一题，整组答完后一次性提交；单题发纯文本，多题发 `{"answers":[{id,answer}]}` 按 id 对齐（旧实现只取 Questions[0]，其余问题静默丢弃）
   - [x] 当收到 AskPermission 事件时，输入栏消失，当用户先定同意，拒绝 的选项后，向服务器发出对应的魔术词，并重新显示输入栏。（沿用 PermissionBar，输入栏隐藏与恢复统一在 View 的 bottomArea 互斥逻辑中）
 
 ## 对工具输出结果的格式化
@@ -38,3 +39,6 @@
 - [x] 已核查：是流式显示。链路为 rpc.go（每条 thinking_delta → ThinkingDeltaMsg）→ client.go Update → streamList.Update 按 SessionID 路由 → UpdateStream 对活跃 ThinkingBlock 执行 `Text += delta` 增量追加，随后 bubbletea 重渲染对话视口。每个事件都更新组件内容，无需修改。
 
 - [x] 输入框内的键入 "/model" 指令后，显示的模型列表信息完全错位了，是否应该根据EML体系进行重新设计，将其做成 Alt ? 又或者是按其原有的设计方式将其位置进行重新调整显示于输入框下方？ 你以此如何看，因为这个模式模式同时影响了 "/agent" 的切换指令，它们都应该是同构的；
+- [x] AskUser 多题审计补漏（三处）：①事件缺 `id` 时不再用 `fmt.Sprint` 取成字面量 `"<nil>"`，改为取不到即空串、对象选项取 label；②取消整组提问从「什么都不发」改为显式提交一条放弃说明——否则挂起提问仍在，用户下一条无关消息会被当成答案吞掉；③逐题推进/整组收口抽成 `recordAskAnswer` 并补状态机用例（含空答案保持当前题），发送通路统一走 `dispatchAskText`。
+
+- [x] AskUser 答案协议结构化：多选题的勾选改走 `selected: []string`，不再拼成「A、B」字符串——拼串后模型无法区分「勾了两个选项」和「选了一个本身带顿号的标签」。`answer` 字段只承载单选文本与自由输入。纯单选/开放的单题仍发纯文本；单题但涉及多选、以及多题一律发 `{"answers":[{id,selected?,answer?}]}`。

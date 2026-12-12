@@ -69,12 +69,21 @@ func TestBuiltinCommands(t *testing.T) {
 		OnDoctor: func() {},
 	}
 	r := client.BuiltinCommands(deps)
-	expected := []string{"help", "clear", "exit", "doctor", "model", "chat", "agents"}
+	expected := []string{"help", "clear", "exit", "doctor", "model", "chat", "agents", "agent", "connect", "models", "skills", "about"}
 	for _, name := range expected {
 		cmd := r.Get(name)
 		if cmd == nil {
 			t.Errorf("BuiltinCommands missing %q", name)
 		}
+	}
+}
+
+// TestAboutCommandOutput about 必须给出可读的版本信息，而不是空消息。
+func TestAboutCommandOutput(t *testing.T) {
+	r := client.BuiltinCommands(client.CommandDeps{})
+	res := r.Get("about").Run(nil)
+	if !res.Success || !strings.Contains(res.Message, "MindX CLI") {
+		t.Errorf("about: got %+v, want success with version line", res)
 	}
 }
 
