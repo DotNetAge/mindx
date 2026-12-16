@@ -1,0 +1,149 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="760" viewBox="0 0 1200 760" role="img" aria-labelledby="orchTitle orchDesc">
+  <title id="orchTitle">从目标到进化：智能体自编排闭环</title>
+  <desc id="orchDesc">人负责定目标与验收，智能体团队负责组队研讨、方案确认、授权执行、日历推进、汇总汇报与复盘沉淀，经验最终沉淀为技能并在下一轮复用。</desc>
+  <defs>
+    <radialGradient id="glow" cx="12%" cy="8%" r="60%">
+      <stop offset="0%" stop-color="#E3F1FF" stop-opacity="0.95"/>
+      <stop offset="100%" stop-color="#F7FAFE" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="hubFill" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#EEF4FF"/>
+      <stop offset="100%" stop-color="#DDE8FB"/>
+    </linearGradient>
+    <filter id="cardShadow" x="-20%" y="-30%" width="140%" height="180%">
+      <feDropShadow dx="0" dy="8" stdDeviation="14" flood-color="#2C5C8F" flood-opacity="0.09"/>
+    </filter>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#4F7FB8"/>
+    </marker>
+    <marker id="arrowSoft" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#8AA3BA"/>
+    </marker>
+  </defs>
+
+  <rect width="1200" height="760" fill="#F7FAFE"/>
+  <rect width="1200" height="760" fill="url(#glow)"/>
+
+  <g font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif">
+    <text x="64" y="58" fill="#3F62C4" font-size="13" font-weight="700" letter-spacing="2.4">AGENT HARNESS</text>
+    <text x="64" y="96" fill="#12314F" font-size="30" font-weight="700">从目标到进化，一次完整闭环</text>
+    <text x="64" y="128" fill="#5B7893" font-size="15">人只定目标与验收标准，拆解、执行、协同、复盘由智能体团队自主完成。</text>
+
+    <g>
+      <rect x="812" y="48" width="150" height="34" rx="17" fill="#E3F1FC" stroke="#B9D8F0"/>
+      <text x="887" y="70" fill="#2A6FA8" font-size="13" font-weight="600" text-anchor="middle">人：目标 · 验收</text>
+      <rect x="974" y="48" width="162" height="34" rx="17" fill="#E6ECFB" stroke="#C9D1F2"/>
+      <text x="1055" y="70" fill="#4757A8" font-size="13" font-weight="600" text-anchor="middle">Agent：拆解 · 执行</text>
+    </g>
+
+    <path d="M 270 276 V 560" fill="none" stroke="#B9CFE4" stroke-width="2" stroke-dasharray="6 7" marker-end="url(#arrowSoft)"/>
+    <path d="M 380 228 H 478" fill="none" stroke="#4F7FB8" stroke-width="2.4" marker-end="url(#arrow)"/>
+    <path d="M 710 228 H 808" fill="none" stroke="#4F7FB8" stroke-width="2.4" marker-end="url(#arrow)"/>
+    <path d="M 930 276 C 985 296 1010 312 1010 333" fill="none" stroke="#4F7FB8" stroke-width="2.4" marker-end="url(#arrow)"/>
+    <path d="M 1010 468 C 1010 505 972 532 942 552" fill="none" stroke="#4F7FB8" stroke-width="2.4" marker-end="url(#arrow)"/>
+    <path d="M 820 608 H 722" fill="none" stroke="#4F7FB8" stroke-width="2.4" marker-end="url(#arrow)"/>
+    <path d="M 490 608 H 392" fill="none" stroke="#4F7FB8" stroke-width="2.4" marker-end="url(#arrow)"/>
+    <text x="252" y="430" fill="#8AA3BA" font-size="12" text-anchor="end" transform="rotate(-90 252 430)">下一轮开始</text>
+
+    <g filter="url(#cardShadow)">
+      <rect x="160" y="180" width="220" height="96" rx="14" fill="#FFFFFF" stroke="#DEE7F2"/>
+      <rect x="160" y="180" width="220" height="4" rx="2" fill="#3B8FD9"/>
+      <circle cx="188" cy="210" r="13" fill="#E3F1FC"/>
+      <text x="188" y="215" fill="#2A6FA8" font-size="12" font-weight="700" text-anchor="middle">01</text>
+      <text x="212" y="215" fill="#12314F" font-size="17" font-weight="700">目标下达</text>
+      <text x="182" y="242" fill="#5B7893" font-size="13">说清要做成什么</text>
+      <text x="182" y="262" fill="#5B7893" font-size="13">以及验收标准</text>
+      <text x="350" y="262" fill="#2A6FA8" font-size="11" font-weight="600" text-anchor="end">你</text>
+    </g>
+
+    <g filter="url(#cardShadow)">
+      <rect x="490" y="180" width="220" height="96" rx="14" fill="#FFFFFF" stroke="#DEE7F2"/>
+      <rect x="490" y="180" width="220" height="4" rx="2" fill="#5B6FD6"/>
+      <circle cx="518" cy="210" r="13" fill="#E6ECFB"/>
+      <text x="518" y="215" fill="#4757A8" font-size="12" font-weight="700" text-anchor="middle">02</text>
+      <text x="542" y="215" fill="#12314F" font-size="17" font-weight="700">组队研讨</text>
+      <text x="512" y="242" fill="#5B7893" font-size="13">召集市场、运营、</text>
+      <text x="512" y="262" fill="#5B7893" font-size="13">策略等岗位协同</text>
+      <text x="680" y="262" fill="#4757A8" font-size="11" font-weight="600" text-anchor="end">统筹 Agent</text>
+    </g>
+
+    <g filter="url(#cardShadow)">
+      <rect x="820" y="180" width="220" height="96" rx="14" fill="#FFFFFF" stroke="#DEE7F2"/>
+      <rect x="820" y="180" width="220" height="4" rx="2" fill="#2AA7C4"/>
+      <circle cx="848" cy="210" r="13" fill="#E4F5FB"/>
+      <text x="848" y="215" fill="#227E93" font-size="12" font-weight="700" text-anchor="middle">03</text>
+      <text x="872" y="215" fill="#12314F" font-size="17" font-weight="700">方案确认</text>
+      <text x="842" y="242" fill="#5B7893" font-size="13">只审结论与关键取舍</text>
+      <text x="842" y="262" fill="#5B7893" font-size="13">细节交给团队</text>
+      <text x="1010" y="262" fill="#227E93" font-size="11" font-weight="600" text-anchor="end">你</text>
+    </g>
+
+    <g filter="url(#cardShadow)">
+      <rect x="920" y="345" width="180" height="118" rx="14" fill="#FFFFFF" stroke="#DEE7F2"/>
+      <rect x="920" y="345" width="180" height="4" rx="2" fill="#3F62C4"/>
+      <circle cx="948" cy="375" r="13" fill="#E8EFFC"/>
+      <text x="948" y="380" fill="#3450A0" font-size="12" font-weight="700" text-anchor="middle">04</text>
+      <text x="972" y="380" fill="#12314F" font-size="17" font-weight="700">授权执行</text>
+      <text x="942" y="407" fill="#5B7893" font-size="13">项目经理接手</text>
+      <text x="942" y="427" fill="#5B7893" font-size="13">拆任务、定边界</text>
+      <text x="1080" y="447" fill="#3450A0" font-size="11" font-weight="600" text-anchor="end">项目经理 Agent</text>
+    </g>
+
+    <g filter="url(#cardShadow)">
+      <rect x="820" y="560" width="220" height="96" rx="14" fill="#FFFFFF" stroke="#DEE7F2"/>
+      <rect x="820" y="560" width="220" height="4" rx="2" fill="#2E8C9E"/>
+      <circle cx="848" cy="590" r="13" fill="#E4F3F6"/>
+      <text x="848" y="595" fill="#246F7E" font-size="12" font-weight="700" text-anchor="middle">05</text>
+      <text x="872" y="595" fill="#12314F" font-size="17" font-weight="700">日历推进</text>
+      <text x="842" y="622" fill="#5B7893" font-size="13">排期、唤醒、并行协作</text>
+      <text x="1010" y="646" fill="#246F7E" font-size="11" font-weight="600" text-anchor="end">项目经理 + 专家</text>
+    </g>
+
+    <g filter="url(#cardShadow)">
+      <rect x="490" y="560" width="220" height="96" rx="14" fill="#FFFFFF" stroke="#DEE7F2"/>
+      <rect x="490" y="560" width="220" height="4" rx="2" fill="#4C7FA6"/>
+      <circle cx="518" cy="590" r="13" fill="#E8F0F8"/>
+      <text x="518" y="595" fill="#3B6480" font-size="12" font-weight="700" text-anchor="middle">06</text>
+      <text x="542" y="595" fill="#12314F" font-size="17" font-weight="700">汇总汇报</text>
+      <text x="512" y="622" fill="#5B7893" font-size="13">进度、风险、结果</text>
+      <text x="512" y="642" fill="#5B7893" font-size="13">整理成一页简报</text>
+      <text x="680" y="642" fill="#3B6480" font-size="11" font-weight="600" text-anchor="end">统筹 Agent</text>
+    </g>
+
+    <g filter="url(#cardShadow)">
+      <rect x="160" y="560" width="220" height="96" rx="14" fill="#FFFFFF" stroke="#DEE7F2"/>
+      <rect x="160" y="560" width="220" height="4" rx="2" fill="#2C5C8F"/>
+      <circle cx="188" cy="590" r="13" fill="#E2EAF5"/>
+      <text x="188" y="595" fill="#244A73" font-size="12" font-weight="700" text-anchor="middle">07</text>
+      <text x="212" y="595" fill="#12314F" font-size="17" font-weight="700">复盘沉淀</text>
+      <text x="182" y="622" fill="#5B7893" font-size="13">经验写进记忆</text>
+      <text x="182" y="642" fill="#5B7893" font-size="13">方法升成技能</text>
+      <text x="350" y="642" fill="#244A73" font-size="11" font-weight="600" text-anchor="end">全体 Agent</text>
+    </g>
+
+    <g filter="url(#cardShadow)">
+      <rect x="420" y="340" width="360" height="160" rx="20" fill="url(#hubFill)"/>
+      <rect x="420" y="340" width="360" height="160" rx="20" fill="none" stroke="#B9C9E8" stroke-opacity="0.9"/>
+      <path d="M 444 388 H 468" stroke="#3F62C4" stroke-width="3" stroke-linecap="round"/>
+      <text x="444" y="382" fill="#5B6FD6" font-size="11" font-weight="700" letter-spacing="2">CORE</text>
+      <text x="600" y="392" fill="#12314F" font-size="23" font-weight="700" text-anchor="middle">Agent Harness</text>
+      <text x="600" y="416" fill="#4F6485" font-size="13" text-anchor="middle">常驻调度内核 · 目标不变，执行不眠</text>
+      <g font-size="12" fill="#2C4A6E">
+        <rect x="454" y="442" width="76" height="28" rx="14" fill="#FFFFFF" stroke="#C3D3EC"/>
+        <text x="492" y="460" text-anchor="middle">拆解</text>
+        <rect x="540" y="442" width="76" height="28" rx="14" fill="#FFFFFF" stroke="#C3D3EC"/>
+        <text x="578" y="460" text-anchor="middle">委派</text>
+        <rect x="626" y="442" width="76" height="28" rx="14" fill="#FFFFFF" stroke="#C3D3EC"/>
+        <text x="664" y="460" text-anchor="middle">值守</text>
+        <rect x="712" y="442" width="48" height="28" rx="14" fill="#FFFFFF" stroke="#C3D3EC"/>
+        <text x="736" y="460" text-anchor="middle">复盘</text>
+      </g>
+    </g>
+
+    <g>
+      <rect x="160" y="692" width="880" height="44" rx="12" fill="#EAF1FA" stroke="#C9D8EA"/>
+      <circle cx="188" cy="714" r="5" fill="#3F62C4"/>
+      <text x="204" y="719" fill="#244A73" font-size="13" font-weight="500">经验先写进记忆，再沉淀为技能；下一轮同类任务直接复用，并在复用中继续升华。</text>
+    </g>
+  </g>
+</svg>

@@ -1,175 +1,126 @@
-# MindX — Production-Grade Agent Operating System
+# MindX | The Agent Operating System Kernel
+
+[English](README.md) | [简体中文](README.zh.md)
 
 [![Release](https://img.shields.io/github/v/release/DotNetAge/mindx)](https://github.com/DotNetAge/mindx/releases)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Go Version](https://img.shields.io/badge/Go-1.21%2B-blue)](https://go.dev/)
+[![Go Version](https://img.shields.io/badge/Go-1.26%2B-blue)](https://go.dev/)
 [![Homebrew](https://img.shields.io/homebrew/v/dotnetage/mindx)](https://github.com/DotNetAge/homebrew-mindx)
 [![Docker Pulls](https://img.shields.io/docker/pulls/dotnetage/mindx)](https://hub.docker.com/r/dotnetage/mindx)
 
-<p>
-  <a href="README.md">English</a> | <a href="README_zh.md">简体中文</a>
-</p>
+**An agent operating system kernel built for long-running, stateful, multi-agent work.**
 
-**Production-Grade Agent Operating System | Native Core: Agent Harness**
+MindX is not a chat tool, nor an agent framework that handles a single call. It turns scheduling, memory, skills, tools, collaboration, and unattended operation into an always-on kernel: you provide the goal and acceptance criteria; it decomposes the work, executes, coordinates, reports, and distills the experience so the next run is better.
 
-MindX is a modern AgentOS designed for long-running, stateful, and multi-agent collaborative scenarios. It provides full-stack infrastructure including agent orchestration, hierarchical persistent memory, multi-terminal interaction, and native storage primitives, supporting enterprise automation and private agent clusters.
+The kernel ships as a single Go binary with a CLI, TUI, and JSON-RPC interface. The desktop workbench, mobile client, and third-party systems all connect through the same protocol.
 
 ---
 
-## Overview
+## 1. What MindX Is For
 
-Most mainstream agent frameworks adopt stateless single-turn execution, requiring frequent manual instructions. They lack persistent memory and standardized team collaboration, resulting in common industry pain points: memory decay, context overflow, and rigid execution.
+Most agent tools work in an ask-answer-forget loop. MindX is built for a different kind of work:
 
-MindX introduces the **Agent Harness** core, enabling stateful, reflective, and collaborative agent scheduling, upgrading traditional disposable tool agents into long-term, self-growing digital workforce clusters.
+- The goal is not a single sentence, but something that lasts for days, weeks, or longer;
+- The work is not done by one generalist, but by agents in marketing, operations, engineering, finance, and other roles;
+- Progress does not need someone watching; it advances on schedule and reports when done;
+- Experience does not vanish with the session; it becomes a skill that can be reused next time.
 
----
-
-## Why MindX?
-
-> **Most agent frameworks are either stateless toolchains or rigid workflow orchestrators — none are true Agent Operating Systems. MindX is the only AgentOS with a fully self-developed stack spanning scheduling, memory, storage, and interaction.**
-
-| Dimension          | MindX                                               | LangChain         | AutoGen (Microsoft) | CrewAI                  | Dify            |
-| ------------------ | --------------------------------------------------- | ----------------- | ------------------- | ----------------------- | --------------- |
-| Runtime            | **Go native, single binary**                        | Python            | Python              | Python                  | Python          |
-| Persistent Memory  | **3-tier (session/task/global)**                    | ❌ None            | ❌ None              | ❌ None                  | Session only    |
-| Multi-Agent        | **OPC paradigm + 4 modes**                          | ❌ None            | Fixed linear        | Sequential/hierarchical | Workflow DAG    |
-| Pre-built Agents   | **12** (PM/architect/engineer...)                   | ❌ None            | ❌ None              | ❌ None                  | ❌ None          |
-| Pre-built Skills   | **45+** (design/writing/coding/browser...)          | ❌ None            | ❌ None              | ❌ None                  | ❌ None          |
-| Native Tools       | **24+**                                             | ✅ Yes             | ✅ Yes               | Limited                 | Limited         |
-| Offline Deployment | **Single binary, zero deps**                        | ❌ Python env      | ❌ Python env        | ❌ Python env            | Docker required |
-| Interaction        | **TUI + CLI + JSON-RPC**                            | CLI only          | CLI only            | CLI only                | Web only        |
-| Self-developed MW  | **3 full-stack**                                    | 0 (all assembled) | 0                   | 0                       | 0               |
-| Install Experience | **`docker pull` → run / `npx skills` → add skills** | pip install       | pip install         | pip install             | docker compose  |
+To support that, the kernel has to answer four questions: **who breaks it down, who does the work, how far along it is, and how to do better next time.**
 
 ---
 
-## Core Architecture
+## 2. How It Differs from a Typical Agent Framework
 
-MindX is built around the Agent Harness scheduling core, ensuring engineering stability and continuous intelligent iteration.
+| Common approach | MindX |
+| --- | --- |
+| One-off Q&A, ends when the answer is given | The goal persists; work is done only when it is completed and reported |
+| Memory is lost when the session ends | Tiered memory preserves context and experience across sessions and tasks |
+| One agent does everything | Agents define responsibilities, Skills define methods, Teams define collaboration |
+| A human directs every step | Self-orchestration, sub-agent collaboration, scheduled operation |
+| Workflows are hard-coded and changes require developers | Retrospectives produce new skills; workflows grow naturally at runtime |
 
-- **Agent Harness Scheduling Core**: Enterprise-grade multi-agent runtime for task decomposition, reflective reasoning, role collaboration, workflow orchestration, and persistent task management
-
----
-
-## Agent Harness｜Stateful Multi-Agent Orchestration Runtime
-
-Unlike traditional stateless single-run schedulers, MindX Harness natively supports state persistence, multi-turn reflection, organizational collaboration, and time-driven unattended execution, suitable for complex and long-term business iteration.
-
-### Reflective Reasoning Mechanism
-
-Extended from the ReAct paradigm, the system supports multi-turn self-review loops. Agents can autonomously verify outputs, correct decision deviations, and iterate steps, improving robustness in complex scenarios.
-
-### Multi-Mode Organizational Collaboration
-
-- **Moderator Mode**: Multi-agent roundtable discussion, cross-verification, and joint decision-making for complex tasks
-
-- **Expert Dispatch Mode**: Dynamically assemble specialized agent teams for vertical scenario tackling
-
-- **Agent Talk Mode**: Direct autonomous dialogue, task handover, and progress synchronization between agents without human intervention
-
-- **Agent Calendar Mode**: Time-driven scheduled and periodic tasks for unattended continuous operation
-
-### Hierarchical Persistent Infinite Context
-
-A three-level memory system (immediate session, short-term task, long-term global) eliminates context explosion, information decay, and historical forgetting, enabling stable long-sequence multi-round iteration.
-
-### Tool Ecosystem & Multi-Model Management
-
-Compatible with standard Skill specifications, with **24+ built-in native tools** and **45+ pre-built Skills**, covering file management, system operations, task orchestration, browser automation, frontend design, document collaboration, data analysis, project management, and more. **12 professional Agents pre-installed** (Project Manager, Architect, Frontend Engineer, Backend Engineer, DevOps, Market Analyst, Product Manager, Code Reviewer, Content Creator, Financial Advisor, Executive Assistant, SysOps) — your digital team out of the box.
-
-Supports multi-vendor LLM scheduling with fine-grained cost and consumption statistics.
-
-> **Installing a Skill is like installing an npm package**: search with `npx skills find <keyword>` → install with `npx skills add <package>` → hot-reload in MindX with `mindx skill reload`.
-
-<!-- TODO: 插入截图 - CLI demo of installing a Skill -->
+MindX does not ask you to learn a new orchestration language. You only need to state the goal clearly and define the acceptance criteria.
 
 ---
 
-## Core Design: OPC Responsibility-Driven Architecture
+## 3. Core Capabilities
 
-Most agent systems are task-driven: requiring step-by-step human instructions. AI acts only as a passive tool without goal awareness, division of labor, or process governance.
+### Office and Creation
 
-MindX introduces **OPC (Objective & Responsibility Centered) Architecture**, simulating modern enterprise organizational operation. Each agent represents a distinct role with clear responsibilities. Users act as **global managers** who set goals and verify results, without managing execution details.
+Write marketing copy, run market research, organize stock analysis, generate PPT / Word / PDF, and edit videos while learning your editing habits through repeated collaboration. Capabilities come from skills and plugins; the kernel organizes them into an executable workflow.
 
-> OPC is not a hard-coded automation pipeline, but an emergent agent organizational paradigm built from MindX's **LLM reflective reasoning loop + platform infrastructure (SubAgent delegation, AgentTalk, team orchestration, calendar scheduling) + Skill system (multi-agent meeting, expert dispatch)**. The LLM autonomously orchestrates the collaboration flow at runtime based on goals, while the system provides the full suite of enabling capabilities.
+### Programming and Parallel Projects
 
-### OPC Workflow Example
+It can build a single project or manage an entire software ecosystem across multiple projects and language stacks. For long-running, complex engineering work, it splits modules, runs sub-agents in parallel, and reports at key milestones instead of waiting for step-by-step instructions.
 
-User sets a high-level goal: **"Drive product sales to the target value."**
+### Continuous Learning and Evolution
 
-The system completes full autonomous closed-loop operation:
+After each task, MindX reviews what worked, where it went wrong, and how to improve. Experience enters memory first; once repeatedly validated, it becomes a skill. The next similar task reuses that skill and refines it further. It behaves more like a team that grows than a fixed tool.
 
-1. A **coordinator agent** receives the goal, initiates cross-expert meetings, and organizes market, operation, and strategy agents to generate executable plans;
+### Plug-and-Play Capability
 
-2. Only finalized plans and key decisions are submitted for user confirmation;
+Agents, Skills, Teams, and plugins can be installed, replaced, and shared independently:
 
-3. After confirmation, the coordinator delegates full execution authority to a **project manager agent**;
+- **Agent** decides *who* does the work and owns a class of responsibilities;
+- **Skill** decides *how* the work is done and is a reusable method;
+- **Team** decides *how to collaborate* and describes relationships between roles;
+- **Plugin** adds new entry points and interaction forms to the workbench.
 
-4. The project manager decomposes subtasks, assigns expert agents, and schedules the full-cycle roadmap via **agent calendar**;
+### Agent Self-Orchestration
 
-5. During execution, role-based agents cooperate autonomously via **Agent Talk** for real-time handover and progress synchronization;
+One agent can direct a group of agents with different functions and specialties. You only set the goal and completion criteria; meetings, division of labor, scheduling, handoffs, reviews, and reporting are handled by the agent team.
 
-6. The project manager periodically summarizes progress, risks, and results; the coordinator delivers concise regular reports to the user.
+### Organizational Collaboration
 
-Users focus purely on goals and outcomes. All decomposition, scheduling, collaboration, and review is completed autonomously by the agent team. **AI manages processes, users manage value.**
+When many people use MindX, humans focus on ideas, creativity, and judgment while MindX handles execution. Agents across the organization can exchange data, assign tasks, and collect results so the whole organization stays aligned. Workflows are not hard-coded by experts; they emerge from real collaboration.
 
----
+### Enterprise Sharing and Decisions
 
-## Self-Developed Full Tech Stack
+Enterprises can run their own distribution channel to share internal skills, plugins, and resources, turning individual experience into organizational capability. MindX evolution is not guesswork: it uses quantitative standards to evaluate the quality of each decision, which in turn helps people improve their own judgment.
 
-> **Three core middleware layers, all self-developed from scratch. No LangChain — this is MindX's deepest moat.**
+### Long-Running Operation
 
-<!-- TODO: 插入图片 - Full tech stack architecture diagram (GoHarness→GoChat→GoRT stacked layers) -->
-
-| Middleware    | Role                        | Description                                                                     |
-| ------------- | --------------------------- | ------------------------------------------------------------------------------- |
-| **GoHarness** | Agent Scheduling Framework  | Multi-agent runtime, state management, Skill loading, ReAct reasoning loop      |
-| **GoChat**    | LLM Unified Gateway         | Multi-vendor adapters (OpenAI/Claude/Gemini/local), usage stats, load balancing |
-| **GoRT**      | Real-Time Gateway           | WebSocket JSON-RPC protocol, bidirectional notifications, session management    |
-
-> **Compilation produces a single executable binary. No Python runtime, no Node.js, no external databases. `scp mindx` to any Linux server and run.**
+Scheduled, recurring, and reserved tasks are driven by the agent calendar. It wakes up on time, continues the work, and reports when done. When needed, it can stay resident for the long term without anyone watching the computer.
 
 ---
 
-## Full-Stack Interaction
+## 4. Kernel Architecture
 
-- **TUI**: Lightweight high-performance terminal interface
+![MindX kernel architecture](assets/images/arch-core-zh.png)
 
-- **CLI**: Full-capability command-line tool for automation and batch operations
+- **Access gateway**: provides a unified WebSocket JSON-RPC interface. Local connections use a one-time handshake token; external devices use individually revocable device tokens.
+- **Agent Harness scheduling kernel**: handles task decomposition, reflective reasoning, sub-agent delegation, team orchestration, and persistent task management. It is the core of MindX's always-on operation.
+- **Agent / Skill / Team**: describe responsibilities, methods, and collaboration processes respectively; at runtime the scheduling kernel assembles them around the goal.
+- **GoChat model gateway**: provides a unified adapter for multiple model providers, usage statistics, and cost accounting. Models can be switched at any time.
+- **Tiered memory and storage**: conversations, tasks, and global memory are stored in layers, with built-in KV and file storage to avoid context explosion and information decay.
+- **Agent calendar**: handles scheduled, recurring, and reserved tasks; it is the entry point for unattended operation.
+- **Fully in-house foundation**: the scheduling framework GoHarness, model layer GoChat, and real-time communication gateway GoRT are all built in-house, with no dependency on external agent orchestration frameworks.
 
-- **JSON-RPC**: Standard interface for third-party integration and secondary development
-
-![TUI](./assets/images/tui.png)
-
----
-
-## Native Storage Infrastructure
-
-Complete built-in storage primitives without third-party dependencies, supporting persistent memory:
-
-- KV Store: High-speed cache and state storage
-
-- File System: Native file parsing and resource management
+> After compilation, the kernel is a single Go executable. Python or Node.js runtimes required by skills are checked and prepared on demand by `mindx doctor`.
 
 ---
 
-## Application Scenarios
+## 5. From Goal to Evolution: A Complete Loop
 
-- **Enterprise Digital Employees**: Long-term automation, business review, and experience iteration
+![Agent self-orchestration loop](assets/images/agent-orchestration-zh.svg)
 
-- **Private Offline AI Platform**: Stable deployment for intranet and isolated confidential environments
+1. **Goal setting**: you state what needs to be produced and what counts as done.
+2. **Team discussion**: the coordinating agent identifies the dimensions of the task and brings in specialist agents from relevant roles.
+3. **Plan confirmation**: only conclusions, key trade-offs, and risks are brought to you; details do not interrupt you.
+4. **Authorized execution**: a project manager agent takes over, decomposes subtasks, matches specialists, and defines boundaries.
+5. **Calendar-driven progress**: the agent calendar schedules the work, wakes agents on time, and runs sub-agents in parallel.
+6. **Summary and reporting**: progress, risks, and results are summarized periodically into a brief you can read directly.
+7. **Retrospective and distillation**: experience is written to memory, methods are promoted to skills, and the next similar task reuses them directly.
 
-- **Multi-Agent Cluster System**: Intelligent collaboration for R&D, operation, and office workflows
+People set goals and accept results; agents decompose, execute, and review. That is the fundamental difference between MindX and a tool that merely writes files.
 
 ---
 
-## Quick Start
+## 6. Installation
 
-MindX is available through multiple distribution channels covering all major operating systems. Choose the one that fits your environment:
+MindX is distributed through several channels on major operating systems. Pick the one that fits you.
 
-### 🐳 Docker (Recommended)
-
-Docker is the fastest way to start MindX on any platform:
+### Docker
 
 ```bash
 # Pull the image
@@ -177,74 +128,66 @@ docker pull dotnetage/mindx:latest
 
 # Start the service
 docker run -d --name mindx \
-  -p 1314:1314 `# WebSocket real-time port` \
-  -v ./workspaces:/home/mindx/workspaces `# Persist workspace data` \
+  -p 1314:1314 \
+  -v ./workspaces:/home/mindx/workspaces \
   dotnetage/mindx:latest
+
+# 1314 is the WebSocket real-time communication port; ./workspaces persists workspace data
 
 # View logs
 docker logs -f mindx
 
-# Use CLI inside the container
+# Use the CLI inside the container
 docker exec -it mindx mindx skill list
 docker exec -it mindx mindx agent list
 ```
 
-> The Docker image is based on debian:bookworm-slim. Supports multi-architecture (linux/amd64, linux/arm64).
+The image is based on debian:bookworm-slim and supports linux/amd64 and linux/arm64.
 
----
-
-### 🍎 macOS
-
-macOS users are recommended to install via Homebrew, which handles binary path, service registration, and updates automatically:
+### macOS
 
 ```bash
-# Install
+# Install via Homebrew
 brew install DotNetAge/homebrew-mindx/mindx
 
 # Start the background service
 mindx start
 
-# Or launch the TUI directly
+# Or enter the TUI directly
 mindx
 ```
 
-Homebrew registers a launchd service, supporting `mindx start/stop/restart` for system-level service management.
+Homebrew registers a launchd service. After that, use `mindx start/stop/restart` to manage the system service.
 
-> You can also run MindX via Docker on macOS — see the Docker section above.
+### Linux
 
----
-
-### 🐧 Linux
-
-**Snap (Recommended for Ubuntu/Debian)**
+**Snap (recommended for Ubuntu / Debian)**
 
 ```bash
 sudo snap install mindx
-sudo snap start mindx        # Start the service
-mindx                        # Enter TUI
+sudo snap start mindx
+mindx
 ```
 
-Snap handles sandbox isolation, automatic updates, and service registration.
-
-**Flatpak (Recommended for Desktop Environments)**
+**Flatpak (recommended for desktop environments)**
 
 ```bash
 flatpak install flathub com.dotnetage.mindx
 flatpak run com.dotnetage.mindx
 ```
 
-**APT (Debian/Ubuntu)**
+**APT (Debian / Ubuntu)**
 
 ```bash
 echo "deb [trusted=yes] https://dotnetage.github.io/mindx/apt stable main" | sudo tee /etc/apt/sources.list.d/mindx.list
 sudo apt update
 sudo apt install mindx
 
-# Start the daemon service
+# Start the service
 sudo systemctl start mindx-daemon
 ```
 
-**YUM/DNF (Fedora/RHEL)**
+**YUM / DNF (Fedora / RHEL)**
 
 ```bash
 sudo tee /etc/yum.repos.d/mindx.repo <<'EOF'
@@ -257,96 +200,116 @@ EOF
 sudo dnf install mindx
 ```
 
-> The APT/YUM repositories are hosted on GitHub Pages and updated on every release. Package upgrades follow the standard `apt upgrade` / `dnf upgrade` flow.
-
-**Debian/Ubuntu & Fedora/RHEL (Manual .deb/.rpm)**
-
-Download `.deb` or `.rpm` packages from GitHub Releases:
+**Manual .deb / .rpm installation**
 
 ```bash
-# Debian/Ubuntu
+# Debian / Ubuntu
 sudo dpkg -i mindx_*.deb
 
-# Fedora/RHEL
+# Fedora / RHEL
 sudo rpm -ivh mindx_*.rpm
 
-# Start the daemon service
 sudo systemctl start mindx-daemon
 ```
 
-**AppImage (Portable)**
-
-Download the `.AppImage` file from GitHub Releases, make it executable and run:
+**AppImage (portable)**
 
 ```bash
 chmod +x Mindx-*.AppImage
 ./Mindx-*.AppImage
 ```
 
----
-
-### 📦 Pre-built Binaries (All Platforms)
+### Prebuilt Binaries
 
 Download the archive for your platform and architecture from [GitHub Releases](https://github.com/DotNetAge/mindx/releases):
 
-| Platform              | Architecture  | File                                  |
-| --------------------- | ------------- | ------------------------------------- |
-| Linux                 | amd64 / arm64 | `mindx-{version}-linux-{arch}.tar.gz` |
-| macOS (Intel)         | amd64         | `mindx-{version}-darwin-amd64.tar.gz` |
-| macOS (Apple Silicon) | arm64         | `mindx-{version}-darwin-arm64.tar.gz` |
+| Platform | Architecture | File |
+| --- | --- | --- |
+| Linux | amd64 / arm64 | `mindx-{version}-linux-{arch}.tar.gz` |
+| macOS (Intel) | amd64 | `mindx-{version}-darwin-amd64.tar.gz` |
+| macOS (Apple Silicon) | arm64 | `mindx-{version}-darwin-arm64.tar.gz` |
 
 ```bash
 # Example: macOS Apple Silicon
 tar xzf mindx-*-darwin-arm64.tar.gz
 sudo mv mindx /usr/local/bin/
-mindx daemon &
+mindx start
 ```
 
----
-
-### 🔧 Build from Source
-
-> Building from source? See the Wiki: [Building from Source](https://github.com/DotNetAge/mindx/wiki/Building-from-Source)
-
----
-
-## Installing Skills & Agents
-
-MindX is not a library that needs secondary development — it's a complete Agent Operating System. Installing capabilities is as simple as installing apps:
+### Build from Source
 
 ```bash
-# 1. Search for Skills (via skills.sh ecosystem)
-npx skills find "frontend design"
-npx skills find "project management"
+git clone https://github.com/DotNetAge/mindx.git
+cd mindx
 
-# 2. Install a Skill
-npx skills add frontend-design
-npx skills add project-manager
+# Build to bin/mindx
+make build
 
-# 3. Hot-reload in MindX
-mindx skill reload
-
-# 4. List installed Skills and Agents
-mindx skill list
-mindx agent list
+# Install to ~/.mindx/bin and register the background service
+make install
 ```
 
-> A Skill is a capability package for Agents. An Agent is a digital role configured with a specific combination of Skills. Both are plain Markdown files in `~/.mindx/skills/` and `~/.mindx/agents/` — directly editable, shareable, and version-controllable.
+### Windows
 
-<!-- TODO: 插入截图 - Terminal output of `mindx skill list` and `mindx agent list` -->
+The MindX kernel does not provide a native Windows build. Windows users should use the MindX desktop app, which runs the same Linux kernel through WSL, with the same capabilities and upgrade path.
 
 ---
 
-## Architecture Overview
+## 7. First Run
 
-Pure Go Native Kernel | Agent Harness Organizational Scheduling | Multi-Terminal Interaction | Full-Scenario Private Deployment
+```bash
+# Enter the TUI. The first run guides you through model and runtime setup.
+mindx
+
+# Check the version, background service, models, and runtime status.
+mindx status
+
+# Prepare or repair the runtime.
+mindx doctor
+mindx doctor --fix
+```
+
+If you prefer a graphical interface, connect the MindX desktop workbench to the same agent host. Desktop and CLI share the same agents, skills, memory, and tasks.
+
+---
+
+## 8. Common Commands
+
+| What you want to do | Command |
+| --- | --- |
+| Enter the chat interface | `mindx` |
+| Check system status | `mindx status` |
+| Start / stop / restart the background service | `mindx start` / `mindx stop` / `mindx restart` |
+| Check and repair the runtime | `mindx doctor` / `mindx doctor --fix` |
+| List installed skills | `mindx skill list` |
+| Install a local skill | `mindx skill add <directory-or-package>` |
+| Validate a skill | `mindx skill validate <skill-name>` |
+| Hot-reload skills | `mindx reload skills` |
+| List agents | `mindx agent list` |
+| Show details for an agent | `mindx agent get <name>` |
+| List models | `mindx model list` |
+| Add a model | `mindx model add` |
+| Switch the model for the current session | `mindx model switch --name <model>` |
+| Search community resources | `mindx market search <keyword>` |
+| Install from the community | `mindx market install skill <name>` |
+
+The community provides skills, agents, teams, and plugins. Enterprises can also use their own distribution channel to share these resources.
+
+---
+
+## 9. Use Cases
+
+- **Enterprise digital workforce**: long-running automation, business retrospectives, and knowledge capture.
+- **Private or offline platforms**: stable deployment in intranets, classified environments, or air-gapped networks.
+- **Multi-agent collaboration**: coordinated work across R&D, operations, office, and business processes.
+- **Long-running projects**: work that spans weeks or longer and does not need constant supervision.
 
 ---
 
 ## License
 
-MindX is open-sourced under the MIT License, allowing free commercial use, secondary development, and enterprise private deployment. Community contributions and enterprise cooperation are welcome.
+MindX is open source under the MIT license, supporting free commercial use, secondary development, and private enterprise deployment. Community contributions and enterprise partnerships are welcome.
 
 ---
 
-**MindX AgentOS｜Empower Agents with Collaborative Scheduling, Define Next-Gen Intelligence with Persistent Memory**
+**MindX | Let AI handle execution; let people focus on judgment.**
