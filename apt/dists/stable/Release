@@ -1,0 +1,19 @@
+Origin: mindx
+Label: mindx
+Suite: stable
+Codename: stable
+Architectures: amd64 arm64
+Components: main
+Date: Sun, 20 Dec 2026 11:44:24 +0000
+MD5Sum:
+ 23594fb3033ad533f2198f382f2496f8 148 Release
+ 3018694112b01e9832ea34f9a6531fbc 1174 main/binary-amd64/Packages
+ 3927c6153f3c5d4dcc4496f63a3475c9 544 main/binary-amd64/Packages.gz
+ 3018694112b01e9832ea34f9a6531fbc 1174 main/binary-arm64/Packages
+ 3927c6153f3c5d4dcc4496f63a3475c9 544 main/binary-arm64/Packages.gz
+SHA256:
+ 9fb0f75b18f23d28675eaad0b2a0142fce8a4759f4020aef7a5edfd36ca42ec6 470 Release
+ 99c13262a5094b1ebc3d0083663afc183290704ca02f696a8d658057d417bc5b 1174 main/binary-amd64/Packages
+ d77edee6454ece8b908d20c822d2150568ebcf9827a79dc0f16bbfbe43534547 544 main/binary-amd64/Packages.gz
+ 99c13262a5094b1ebc3d0083663afc183290704ca02f696a8d658057d417bc5b 1174 main/binary-arm64/Packages
+ d77edee6454ece8b908d20c822d2150568ebcf9827a79dc0f16bbfbe43534547 544 main/binary-arm64/Packages.gz
