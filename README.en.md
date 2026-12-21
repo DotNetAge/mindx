@@ -10,7 +10,7 @@ English | [简体中文](README.md)
 
 **A team of agents with roles, memory, and the ability to evolve — on your machine, on duty for the long haul.**
 
-MindX is not a chat tool, nor an agent framework that handles a single call. It turns scheduling, memory, skills, tools, collaboration, and unattended operation into an always-on Harness: you give the goal and acceptance criteria; it forms the team, decomposes the work, executes, reports, and distills the experience into a skill the next run can reuse. The kernel ships as a single Go executable with a CLI, TUI, and JSON-RPC; the desktop workbench, mobile client, and third-party systems connect through the same protocol.
+MindX is a pure-Go Agent Harness that works out of the box. For long-running, complex, cross-domain tasks, it assembles agent teams on its own: a coordinating agent decomposes the task, brings in specialist agents, keeps the work moving, and reports when it is done; after every run, experience is distilled into skills the next run can reuse directly. It ships with a CLI, a TUI, and JSON-RPC — the desktop workbench, mobile clients, and third-party systems all connect to the same kernel over the same protocol.
 
 > You can also think of it as an "agent operating system": the daemon is the kernel, agents are processes, skills are apps, the agent calendar is the scheduler, and the CLI / desktop app are the shell.
 
@@ -19,84 +19,52 @@ MindX is not a chat tool, nor an agent framework that handles a single call. It 
 ## Quick Start in 5 Minutes
 
 ```bash
-docker pull dotnetage/mindx:latest
-docker run -d --name mindx -p 1314:1314 -v ./workspaces:/home/mindx/workspaces dotnetage/mindx:latest
-# The first run walks you through model and runtime setup. See sections 6 and 7.
+# macOS / Linux (Homebrew)
+brew install DotNetAge/homebrew-mindx/mindx && mindx
+
+# Or Docker
+docker run -d --name mindx -p 1314:1314 \
+  -v ./workspaces:/home/mindx/workspaces dotnetage/mindx:latest
+
+# Or download a prebuilt binary from Releases — unpack and run
 ```
+
+The first run walks you through model and runtime setup. Full installation options are in section 6.
 
 [Website](https://mindx.chat) · [Desktop Workbench](https://github.com/DotNetAge/mindx-work) · [Why We Built Our Own Harness (zh)](https://blog.csdn.net/MSCSharp/article/details/172612516) · [Releases](https://github.com/DotNetAge/mindx/releases)
 
 ---
 
-## 1. What MindX Is For
+## 1. What MindX Is Good At
 
-Most agent tools work in an ask-answer-forget loop. MindX is built for a different kind of work:
+Long-running, complex, cross-domain work — the kind a single call can't finish and one agent can't do well. MindX builds a team for it:
 
-- The goal is not a single sentence, but something that lasts for days, weeks, or longer;
-- The work is not done by one generalist, but by agents in marketing, operations, engineering, finance, and other roles;
-- Progress does not need someone watching; it advances on schedule and reports when done;
-- Experience does not vanish with the session; it becomes a skill that can be reused next time.
-
-To support that, the kernel has to answer four questions: **who breaks it down, who does the work, how far along it is, and how to do better next time.**
+- **Engineering**: project development, parallel maintenance of multiple projects and language stacks, large-codebase refactoring — modules split automatically, sub-agents run in parallel, key milestones reported;
+- **Business operations**: market research, competitive analysis, campaign plans and copy, stock analysis, financial summaries — deliverables ready for review;
+- **Content creation**: PPT / Word / PDF production, video editing, with working habits captured through repeated collaboration;
+- **Standing duty**: daily data reports, periodic reviews, milestone reminders — scheduled, recurring, and reserved tasks run on time and report automatically.
 
 ---
 
-## 2. How It Differs from a Typical Agent Framework
+## 2. What Sets MindX Apart
 
-| Common approach | MindX |
-| --- | --- |
-| One-off Q&A, ends when the answer is given | The goal persists; work is done only when it is completed and reported |
-| Memory is lost when the session ends | Tiered memory preserves context and experience across sessions and tasks |
-| One agent does everything | Agents define responsibilities, Skills define methods, Teams define collaboration |
-| A human directs every step | Self-orchestration, sub-agent collaboration, scheduled operation |
-| Workflows are hard-coded and changes require developers | Retrospectives produce new skills; workflows grow naturally at runtime |
-
-MindX does not ask you to learn a new orchestration language. You only need to state the goal clearly and define the acceptance criteria.
+- **Goal persistence**: a goal keeps being driven until it is completed and reported;
+- **Automatic teaming**: for long-running, complex, cross-domain tasks, a coordinating agent directs specialist agents (marketing, operations, engineering, finance) through decomposition, division of labor, scheduling, handoffs, checks, and reporting;
+- **Automatic evolution**: every task ends with a retrospective; validated experience is promoted into skills and reused on the next similar task; decision quality is measured quantitatively;
+- **Tiered memory**: conversations, tasks, and global memory stored in layers; context survives across sessions, along with the key task paths and working habits learned from users;
+- **Agent calendar**: scheduled, recurring, and reserved tasks wake automatically — true unattended operation;
+- **Capability ecosystem**: Agents / Skills / Teams / Plugins install, swap, and share independently; enterprises run their own channels; no orchestration language to learn, no workflow configuration to write;
+- **Single-binary deployment**: the whole kernel compiles to one executable with no runtime dependencies — one command to install;
+- **One protocol, many clients**: CLI, TUI, and JSON-RPC share a protocol; the desktop workbench, mobile clients, and third-party systems connect to the same kernel;
+- **Multi-model gateway**: unified adapters for major LLM providers, with usage and cost accounting; switch models at any time;
+- **Fully in-house, private-ready**: the scheduling framework, model layer, and communication gateway are all built in-house; one binary deploys on intranets and air-gapped networks;
+- **Open source, embeddable**: MIT; the three core layers (gochat / goagent / goharness) can be imported into your own project.
 
 ---
 
-## 3. Core Capabilities
+## 3. Three Core Layers You Can Embed
 
-### Office and Creation
-
-Write marketing copy, run market research, organize stock analysis, generate PPT / Word / PDF, and edit videos while learning your editing habits through repeated collaboration. Capabilities come from skills and plugins; the kernel organizes them into an executable workflow.
-
-### Programming and Parallel Projects
-
-It can build a single project or manage an entire software ecosystem across multiple projects and language stacks. For long-running, complex engineering work, it splits modules, runs sub-agents in parallel, and reports at key milestones instead of waiting for step-by-step instructions.
-
-### Continuous Learning and Evolution
-
-After each task, MindX reviews what worked, where it went wrong, and how to improve. Experience enters memory first; once repeatedly validated, it becomes a skill. The next similar task reuses that skill and refines it further. It behaves more like a team that grows than a fixed tool.
-
-### Plug-and-Play Capability
-
-Agents, Skills, Teams, and plugins can be installed, replaced, and shared independently:
-
-- **Agent** decides *who* does the work and owns a class of responsibilities;
-- **Skill** decides *how* the work is done and is a reusable method;
-- **Team** decides *how to collaborate* and describes relationships between roles;
-- **Plugin** adds new entry points and interaction forms to the workbench.
-
-### Agent Self-Orchestration
-
-One agent can direct a group of agents with different functions and specialties. You only set the goal and completion criteria; meetings, division of labor, scheduling, handoffs, reviews, and reporting are handled by the agent team.
-
-### Organizational Collaboration
-
-When many people use MindX, humans focus on ideas, creativity, and judgment while MindX handles execution. Agents across the organization can exchange data, assign tasks, and collect results so the whole organization stays aligned. Workflows are not hard-coded by experts; they emerge from real collaboration.
-
-### Enterprise Sharing and Decisions
-
-Enterprises can run their own distribution channel to share internal skills, plugins, and resources, turning individual experience into organizational capability. MindX evolution is not guesswork: it uses quantitative standards to evaluate the quality of each decision, which in turn helps people improve their own judgment.
-
-### Long-Running Operation
-
-Scheduled, recurring, and reserved tasks are driven by the agent calendar. It wakes up on time, continues the work, and reports when done. When needed, it can stay resident for the long term without anyone watching the computer.
-
-### Using MindX as Go Libraries
-
-The three core layers are independent Go libraries (MIT). You can adopt any of them without pulling in all of MindX:
+The MindX kernel is built on three in-house layers. Each is also a standalone MIT-licensed Go library — use it without adopting all of MindX:
 
 | Library | What it does | Import |
 | --- | --- | --- |
@@ -126,15 +94,15 @@ The three core layers are independent Go libraries (MIT). You can adopt any of t
 
 ![Agent self-orchestration loop](assets/images/agent-orchestration-zh.svg)
 
-1. **Goal setting**: you state what needs to be produced and what counts as done.
-2. **Team discussion**: the coordinating agent identifies the dimensions of the task and brings in specialist agents from relevant roles.
-3. **Plan confirmation**: only conclusions, key trade-offs, and risks are brought to you; details do not interrupt you.
-4. **Authorized execution**: a project manager agent takes over, decomposes subtasks, matches specialists, and defines boundaries.
+1. **Goal setting**: define what needs to be produced and what counts as done.
+2. **Team assembly**: the coordinating agent maps the dimensions of the task and convenes specialist agents from the relevant roles.
+3. **Plan confirmation**: conclusions, key trade-offs, and risks go to human review; details are handled automatically.
+4. **Authorized execution**: a project-manager agent takes over, decomposes subtasks, matches specialists, and defines boundaries.
 5. **Calendar-driven progress**: the agent calendar schedules the work, wakes agents on time, and runs sub-agents in parallel.
-6. **Summary and reporting**: progress, risks, and results are summarized periodically into a brief you can read directly.
+6. **Summary reports**: progress, risks, and results are compiled periodically into a readable brief.
 7. **Retrospective and distillation**: experience is written to memory, methods are promoted to skills, and the next similar task reuses them directly.
 
-People set goals and accept results; agents decompose, execute, and review. That is the fundamental difference between MindX and a tool that merely writes files.
+From goal to skill, the loop runs end to end: it ships verifiable results and leaves reusable methods behind.
 
 ---
 
@@ -319,12 +287,9 @@ The community provides skills, agents, teams, and plugins. Enterprises can also 
 
 ---
 
-## 9. Use Cases
+## 9. Contribute
 
-- **Enterprise digital workforce**: long-running automation, business retrospectives, and knowledge capture.
-- **Private or offline platforms**: stable deployment in intranets, classified environments, or air-gapped networks.
-- **Multi-agent collaboration**: coordinated work across R&D, operations, office, and business processes.
-- **Long-running projects**: work that spans weeks or longer and does not need constant supervision.
+Forks and pull requests are welcome: file issues for bugs, contribute desktop plugins in [mindx-work](https://github.com/DotNetAge/mindx-work), and share your own Agents / Skills / Teams with the MindX community.
 
 ---
 
@@ -334,4 +299,4 @@ MindX is open source under the MIT license, supporting free commercial use, seco
 
 ---
 
-**MindX | Let AI handle execution; let people focus on judgment.**
+**MindX | Toward human-agent symbiosis: AI runs the work; people make the calls.**
