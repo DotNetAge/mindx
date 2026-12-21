@@ -53,7 +53,7 @@ Long-running, complex, cross-domain work — the kind a single call can't finish
 - **Automatic evolution**: every task ends with a retrospective; validated experience is promoted into skills and reused on the next similar task; decision quality is measured quantitatively;
 - **Tiered memory**: conversations, tasks, and global memory stored in layers; context survives across sessions, along with the key task paths and working habits learned from users;
 - **Agent calendar**: scheduled, recurring, and reserved tasks wake automatically — true unattended operation;
-- **Capability ecosystem**: Agents / Skills / Teams / Plugins install, swap, and share independently; enterprises run their own channels; no orchestration language to learn, no workflow configuration to write;
+- **Capability ecosystem**: Agents / Skills / Teams / Plugins install, swap, and share independently; enterprises run their own channels; workflows never need to be defined upfront — they grow from real collaboration;
 - **Single-binary deployment**: the whole kernel compiles to one executable with no runtime dependencies — one command to install;
 - **One protocol, many clients**: CLI, TUI, and JSON-RPC share a protocol; the desktop workbench, mobile clients, and third-party systems connect to the same kernel;
 - **Multi-model gateway**: unified adapters for major LLM providers, with usage and cost accounting; switch models at any time;
