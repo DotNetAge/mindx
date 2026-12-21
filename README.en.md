@@ -37,7 +37,7 @@ The first run walks you through model and runtime setup. Full installation optio
 
 ## 1. What MindX Is Good At
 
-Long-running, complex, cross-domain work — the kind a single call can't finish and one agent can't do well. MindX builds a team for it:
+Long-running, complex, cross-domain work — the kind a single call can't finish. MindX builds a team for it, so cooperating specialists carry the work forward:
 
 - **Engineering**: project development, parallel maintenance of multiple projects and language stacks, large-codebase refactoring — modules split automatically, sub-agents run in parallel, key milestones reported;
 - **Business operations**: market research, competitive analysis, campaign plans and copy, stock analysis, financial summaries — deliverables ready for review;
