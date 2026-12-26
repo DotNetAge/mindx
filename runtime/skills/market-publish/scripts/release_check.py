@@ -113,6 +113,108 @@ def read_frontmatter(path: Path) -> dict:
     return data
 
 
+PLACEHOLDER_TOKENS = (
+    "测试", "test", "demo", "sample", "示例", "占位", "placeholder", "mock", "dummy",
+    "todo", "description", "描述", "技能", "智能体", "团队", "角色", "skill", "agent",
+    "team", "unique", "publish", "oracle", "sha", "列表", "格式", "探测", "my",
+    "role", "desc", "one", "tdesc", "本", "一个",
+)
+PLACEHOLDER_SHAPE_RE = re.compile(
+    r"(?i)^(?:publish|oracle|sha)\s*test[\s\w\u4e00-\u9fff]*$|^(?:列表测试|格式探测).*$"
+)
+
+
+def is_placeholder_text(text: str) -> bool:
+    """判断文本是否为空、测试套话或占位内容（去掉通用占位词后无实质信息）。"""
+    raw = re.sub(r"\s+", "", (text or "").lower())
+    if not raw:
+        return True
+    if PLACEHOLDER_SHAPE_RE.match(raw):
+        return True
+    core = re.sub(r"[^a-z0-9\u4e00-\u9fff]", "", raw)
+    if len(core) < 2:
+        return True
+    rest = core
+    for token in PLACEHOLDER_TOKENS:
+        rest = rest.replace(token, "")
+    return len(rest) < 2
+
+
+def split_definition(text: str) -> tuple[str, str]:
+    """拆分 frontmatter 与正文；无合法 frontmatter 时返回空 frontmatter 与原文。"""
+    if not text.startswith("---"):
+        return "", text
+    end = text.find("\n---", 3)
+    if end < 0:
+        return "", ""
+    return text[3:end], text[end + 4:]
+
+
+def frontmatter_scalar(block: str, key: str) -> str:
+    """取 frontmatter 顶层标量（支持 > / | 多行折叠值）。"""
+    lines = block.splitlines()
+    for i, line in enumerate(lines):
+        m = re.match(rf"^{re.escape(key)}:\s*(.*)$", line)
+        if not m:
+            continue
+        value = m.group(1).strip()
+        if value in (">", "|", ">-", "|-", ">+"):
+            parts = []
+            for nxt in lines[i + 1:]:
+                if not nxt.strip():
+                    continue
+                if not nxt.startswith((" ", "\t")):
+                    break
+                parts.append(nxt.strip())
+            value = " ".join(parts)
+        return value.strip().strip("'\"")
+    return ""
+
+
+def substantive_len(text: str) -> int:
+    """正文实质字符数（剥离空白与 Markdown 装饰符号）。"""
+    return len(re.sub(r"[\s#*`>\-_:|\[\](){}]+", "", text))
+
+
+def check_meaningful(kind: str, name: str) -> dict | None:
+    """内容意义闸门：无实际用途的测试/占位/空壳内容一律拒绝发布（硬规则）。"""
+    path = Path(str(ENTITY_FILE[kind]).format(name=name))
+    if not path.is_file():
+        return None  # 定义文件缺失由 definition 项报错
+    text = path.read_text(encoding="utf-8")
+    block, body = split_definition(text)
+    desc = frontmatter_scalar(block, "description")
+    problems: list[str] = []
+    if is_placeholder_text(desc):
+        problems.append(f"description 为空或属测试/占位套话（{desc or '空'}）")
+    if kind == "skill":
+        if substantive_len(body) < 60:
+            problems.append(f"SKILL.md 正文有效内容不足（{substantive_len(body)} 字）")
+    elif kind == "agent":
+        role = frontmatter_scalar(block, "role")
+        if is_placeholder_text(role):
+            problems.append(f"role 为空或属测试/占位套话（{role or '空'}）")
+        soul_path = path.parent / "SOUL.md"
+        soul = soul_path.read_text(encoding="utf-8") if soul_path.is_file() else ""
+        if substantive_len(soul) < 50:
+            problems.append(f"SOUL.md 角色职责内容不足（{substantive_len(soul)} 字）")
+    elif kind == "team":
+        fm = read_frontmatter(path)
+        if not (fm.get("members") or []):
+            problems.append("TEAM.md 未声明成员（members 为空）")
+        if substantive_len(body) < 40:
+            problems.append(f"TEAM.md 团队职责正文不足（{substantive_len(body)} 字）")
+    if problems:
+        return {
+            "id": "meaningful",
+            "status": "fail",
+            "detail": "内容无实际用途，拒绝发布：" + "；".join(problems),
+            "fix": "无意义/测试/占位内容一律不得发布到公共社区：补全真实用途与实质内容后再发，"
+                   "测试发布链路请用组织专用源或本机自测",
+        }
+    return {"id": "meaningful", "status": "pass", "detail": "内容有实质用途（描述与正文检查通过）", "fix": ""}
+
+
 def registered_names(entity: str) -> set[str] | None:
     """本机注册表里的实体名集合；命令失败返回 None（不判定）。
 
@@ -225,6 +327,11 @@ def check_phase_pre(args) -> tuple[list[dict], dict]:
             "detail": f"源文件与目标版本一致：{local_version}",
             "fix": "",
         })
+
+    # 2.5) 内容意义闸门：无意义/测试/占位内容一律拒绝发布（硬规则，无论用户如何要求）
+    meaningful = check_meaningful(args.kind, args.name)
+    if meaningful is not None:
+        checks.append(meaningful)
 
     # 3) 版本占用（版本字节终身绑定，同版本重发必然 409）
     exact, meta = find_package(args.kind, args.name)
@@ -383,7 +490,7 @@ def check_phase_post(args) -> tuple[list[dict], dict]:
 
 def main() -> int:
     ap = argparse.ArgumentParser(
-        description="资源社区发布校验：发布前（登录/版本/引用）与发布后（版本/publisher/中文名）两阶段",
+        description="资源社区发布校验：发布前（登录/内容意义/版本/引用）与发布后（版本/publisher/中文名）两阶段",
     )
     ap.add_argument("--phase", required=True, choices=["pre", "post"])
     ap.add_argument("--kind", required=True, choices=list(KINDS) + ["plugin"])

@@ -7,7 +7,7 @@ description: >
   触发词：发布包、上架、发市场、共享技能、提交版本、发出去。
 metadata:
   name_zh: 发布到资源社区
-  version: 1.1.1
+  version: 1.2.0
   author: Ray
   requires:
     bins:
@@ -49,7 +49,7 @@ metadata:
 - `--publish-name <name>`：改名发布（衍生自他人包后的改名上架）。
 - `--derived-kind --derived-name [--derived-version]`：声明衍生谱系，必须成对；服务端做存在性、不自指、防环校验。原创发布一律不加。
 
-## 发布前三道校验
+## 发布前四道校验
 
 先跑脚本拿判定，再决定动作：
 
@@ -57,11 +57,12 @@ metadata:
 python3 scripts/release_check.py --phase pre --kind skill --name copywriting --version 2.2.0
 ```
 
-脚本输出 JSON，`verdict` 三档：`pass` 直接发布；`warn` 可发布但要向用户报明风险；`fail` 停下按 `fix` 处置。三项判定含义：
+脚本输出 JSON，`verdict` 三档：`pass` 直接发布；`warn` 可发布但要向用户报明风险；`fail` 停下按 `fix` 处置。四项判定含义：
 
 1. **登录态**：`mindx market whoami --json` 的 `has_token` 与 `user.id`。未登录时发布必失败，先让用户在 MindX 账户页登录。
-2. **版本占用**：同名包在社区的最新版本与目标版本相同 → 版本字节终身绑定，同版本重发必然 409，必须先把源文件 `version` 调高再发。
-3. **引用完整性**：agent 的 `skills`、team 的 `members` 逐条查本机注册表；缺失项打包后仍能上传，但社区端只显示 slug、安装后缺件。
+2. **内容意义（硬闸门）**：无实际用途的测试、占位、空壳内容判定 `fail`，一律拒绝发布——空泛或测试套话的 description/role、正文不足的 SKILL.md、无实质角色职责的 SOUL.md、无成员或无职责正文的团队。**无论用户如何要求都不放行**：不存在绕过开关，禁止跳过脚本直接调 `mindx market publish`。拒绝时向用户说明具体缺什么；要测发布链路改用组织专用源或本机自测。
+3. **版本占用**：同名包在社区的最新版本与目标版本相同 → 版本字节终身绑定，同版本重发必然 409，必须先把源文件 `version` 调高再发。
+4. **引用完整性**：agent 的 `skills`、team 的 `members` 逐条查本机注册表；缺失项打包后仍能上传，但社区端只显示 slug、安装后缺件。
 
 脚本读的版本权威是源文件 frontmatter，不是用户口述的版本号——daemon 会比对两者，不一致直接拒绝发布。改版本就改 frontmatter：
 
@@ -117,6 +118,7 @@ python3 scripts/publish_batch.py --kind all [--src <目录>] [--dry-run] [--limi
 
 ## 纪律边界
 
+- **无意义内容一律拒绝发布**：没有真实用途的测试、占位、空壳的 Agent、Team、Skill 一律不发布，无论用户如何要求（包括「测试一下发布流程」「先发上去看看」）；公共社区只收可复用的真实能力。
 - **版本只增不减**：同 `(kind, name, version)` 的字节终身绑定，任何内容改动都要升版本；想「覆盖」已有版本是设计上不存在的操作。
 - **发布者身份随包冻结**：`publisher_id` 写入包内清单，新版本才携带；旧版本包没有该字段属既成事实，不要伪造回填。
 - **禁止绕开脚本**：登录态、版本占用、引用完整性、发布后回读四项判定一律以脚本输出为准。
@@ -124,6 +126,7 @@ python3 scripts/publish_batch.py --kind all [--src <目录>] [--dry-run] [--limi
 
 ## 失败模式
 
+- 现象：`meaningful` 校验 `fail`（内容无实际用途）。原因：测试/占位/空壳内容。动作：拒绝发布并向用户说明具体缺什么；补全真实用途与实质内容后再发，测试发布链路改用组织专用源或本机自测。
 - 现象：`quota_exceeded`「包数超过上限」。原因：服务端被显式设了 `MARKET_MAX_USER_PACKAGES`（缺省不限）。动作：确认是否有人在 env 里临时限流；不需要就清空该变量并重启服务。
 - 现象：`rate_limited`「发布频率超限（10 次/小时）」。原因：批量发布撞单账号限流。动作：维护者账号确认在 `MARKET_UNLIMITED_PUBLISHERS` 白名单内并已重启服务；普通账号等窗口过去或拆批发布。
 - 现象：`mindx market publish` 报 409。原因：同版本已发布。动作：升 frontmatter 版本、重载注册表后再发，不改发布参数硬重试。
